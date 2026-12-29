@@ -358,6 +358,7 @@ export default function App(){
         <div className="view-top"><span className="location-tag">● 매장 내부 / 1층</span><span className="time-tag">{open?"OPEN 24H":"CLOSED"}</span></div>
         <div className="crosshair">+</div>
         <div className="view-bottom"><span>WASD 이동</span><span>마우스 시점</span><span>클릭 / E 상호작용</span><span>SHIFT 달리기</span></div>
+        <div className="mobile-controls"><span>왼쪽 화면을 드래그해 이동</span><span>오른쪽 화면을 드래그해 시점 회전</span><button type="button" onClick={()=>sceneApi?.interact()}>상호작용</button></div>
         {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>오늘의 영업을<br/>준비하세요.</h1><p>상품을 진열하고 계산대를 확인한 뒤 영업을 시작하세요.</p><button className="primary large" onClick={startOpen}>영업 시작하기 <span>→</span></button></div></div>}
       </section>
       <aside className="control-panel">
