@@ -270,7 +270,8 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, h
         const bag=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.28,0.16),new THREE.MeshStandardMaterial({color:"#b8a17b"}));bag.position.set(0.3,0.42,0.05);person.add(bag);
         person.position.set(0,0,6.3);group.add(person);
       }
-      const target=customer.step==="entering"?new THREE.Vector3(0,0,4.6):customer.step==="browsing"?new THREE.Vector3(-2.4,0,-0.4):new THREE.Vector3(3.3,0,4.2);
+      const checkoutIndex=customers.filter(c=>c.step==="checkout").findIndex(c=>c.id===customer.id);
+      const target=customer.step==="entering"?new THREE.Vector3(0,0,4.6):customer.step==="browsing"?new THREE.Vector3(-2.4+(customer.id%3)*1.1,0,-0.4+(customer.id%2)*0.7):new THREE.Vector3(3.35-Math.max(0,checkoutIndex)*0.82,0,4.15+Math.max(0,checkoutIndex)*0.42);
       person.userData.target=target;
     });
     [...group.children].forEach(p=>{if(!customers.some(c=>c.id===p.userData.customerId)){group.remove(p);p.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});}});
@@ -314,7 +315,9 @@ export default function App(){
   },[open,spawnCustomer]);
 
   const activeCustomer=customers.find(c=>c.step==="checkout");
+  const talkingCustomer=activeCustomer||customers[0];
   const activeItem=activeCustomer?ITEMS.find(i=>i.id===activeCustomer.itemId):null;
+  const talkingItem=talkingCustomer?ITEMS.find(i=>i.id===talkingCustomer.itemId):null;
   const isScanned=!!(activeCustomer&&scanned.includes(activeCustomer.id));
   const scanAtRegister=()=>{if(!activeCustomer){setNotice("아직 계산할 손님이 없습니다.");return;}if((stock[activeCustomer.itemId]||0)<=0){setNotice("재고가 없어서 손님이 항의하고 있습니다.");setLastDialogue("이거 없으면 어떡해요?!");return;}if(isScanned){setNotice("이미 바코드를 찍었습니다. 결제를 진행하세요.");return;}setScanned(v=>[...v,activeCustomer.id]);setCashGiven(String(Math.ceil(activeItem.price/5000)*5000));setNotice(activeItem.name+" 바코드 인식 완료! 현금을 받고 거스름돈을 계산하세요.");};
   const payCustomer=()=>{if(!activeCustomer||!isScanned)return;const total=activeItem.price+(bagOption?100:0);const given=Number(cashGiven)||0;if(given<total){setNotice("받은 현금이 부족합니다.");return;}const change=given-total;setCash(c=>c+total);setRevenue(r=>r+total-activeItem.cost-(bagOption?35:0));setSales(s=>s+total);setStock(s=>({...s,[activeItem.id]:Math.max(0,s[activeItem.id]-1)}));setCustomers(prev=>prev.filter(c=>c.id!==activeCustomer.id));setScanned(v=>v.filter(id=>id!==activeCustomer.id));setLastDialogue(activeCustomer.difficult?"흥, 다음엔 더 잘해요.":"감사합니다!");setNotice("결제 완료 · 거스름돈 "+money(change)+(bagOption?" · 봉투 포함":" · 봉투 없음"));setCashGiven("5000");};
@@ -354,7 +357,7 @@ export default function App(){
       <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
       <div className="hud-customers">방문 손님 {customers.length}명 · 계산 대기 {customers.filter(c=>c.step==="checkout").length}명</div>
-      {activeCustomer&&<div className="customer-bubble"><b>{activeCustomer.name}{activeCustomer.difficult?" · 진상 손님":""}</b><span>{activeCustomer.dialogue}</span><small>{activeItem?.name} · {activeItem?money(activeItem.price):""}</small></div>}
+      {talkingCustomer&&<div className="customer-bubble"><b>{talkingCustomer.name}{talkingCustomer.difficult?" · 진상 손님":""}</b><span>{talkingCustomer.dialogue}</span><small>{talkingItem?.name} · {talkingItem?money(talkingItem.price):""}</small></div>}
       {activeCustomer&&<div className="checkout-desk"><div className="checkout-desk-title">계산대 · 바코드 리더기</div>{!isScanned?<><p>{activeCustomer.name}: "이거 계산해주세요."</p><button className="primary" onClick={scanAtRegister}>▤ 바코드 찍기</button></>:<><p>{activeItem?.name} · {money(activeItem?.price||0)} {bagOption?"· 봉투 100원":""}</p><label className="bag-option"><input type="checkbox" checked={bagOption} onChange={e=>setBagOption(e.target.checked)}/> 봉투 구매 (100원)</label><label className="cash-input-label">받은 현금<input inputMode="numeric" type="number" value={cashGiven} onChange={e=>setCashGiven(e.target.value)}/></label><div className="change-line">거스름돈 <b>{money(Math.max(0,(Number(cashGiven)||0)-(activeItem?.price||0)-(bagOption?100:0)))}</b></div><button className="primary" onClick={payCustomer}>현금 받고 결제 완료</button></>}</div>}
       {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>매장을 준비하세요.</h1><p>포스기에서 상품을 발주하고 창고에서 꺼내 직접 진열하세요.</p><button className="primary large" onClick={()=>setPosOpen(true)}>포스기 열기 <span>→</span></button><button className="secondary start-open" onClick={startOpen}>영업 시작</button></div></div>}
     </main>
