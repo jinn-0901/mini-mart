@@ -155,12 +155,41 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
     const pointer=new THREE.Vector2(0,0);
     const keys={};
     let yaw=0,pitch=0,locked=false,disposed=false;
+    let touchSide=null,touchStartX=0,touchStartY=0,touchLastX=0,touchLastY=0,touchMoved=false;
+    let touchMoveX=0,touchMoveY=0;
+    const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
     const onKeyDown=e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();if(e.code==="KeyE")interact();};
     const onKeyUp=e=>{keys[e.code]=false;};
     const onMouseMove=e=>{if(!locked)return;yaw-=e.movementX*0.0022;pitch-=e.movementY*0.0018;pitch=Math.max(-1.15,Math.min(1.15,pitch));camera.rotation.set(pitch,yaw,0,"YXZ");};
-    const onClick=()=>{if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
+    const onPointerDown=e=>{
+      if(e.pointerType!=="touch")return;
+      e.preventDefault();
+      renderer.domElement.setPointerCapture?.(e.pointerId);
+      touchSide=e.clientX < window.innerWidth*0.48 ? "move" : "look";
+      touchStartX=touchLastX=e.clientX;touchStartY=touchLastY=e.clientY;touchMoved=false;
+    };
+    const onPointerMove=e=>{
+      if(e.pointerType!=="touch"||!touchSide)return;
+      e.preventDefault();
+      const dx=e.clientX-touchLastX,dy=e.clientY-touchLastY;
+      if(Math.hypot(e.clientX-touchStartX,e.clientY-touchStartY)>7)touchMoved=true;
+      if(touchSide==="move"){
+        touchMoveX=THREE.MathUtils.clamp((e.clientX-touchStartX)/48,-1,1);
+        touchMoveY=THREE.MathUtils.clamp((e.clientY-touchStartY)/48,-1,1);
+      }else{
+        yaw-=dx*0.006;pitch=Math.max(-1.15,Math.min(1.15,pitch-dy*0.005));
+        camera.rotation.set(pitch,yaw,0,"YXZ");
+      }
+      touchLastX=e.clientX;touchLastY=e.clientY;
+    };
+    const onPointerUp=e=>{
+      if(e.pointerType!=="touch")return;
+      if(touchSide==="move"){touchMoveX=0;touchMoveY=0;}
+      touchSide=null;
+    };
+    const onClick=()=>{if(coarsePointer){if(!touchMoved)interact();touchMoved=false;return;}if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
     function interact(){
       raycaster.setFromCamera(pointer,camera);
       const hit=raycaster.intersectObjects(productMeshes,false)[0];
@@ -172,14 +201,18 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
     window.addEventListener("keydown",onKeyDown);window.addEventListener("keyup",onKeyUp);
     window.addEventListener("mousemove",onMouseMove);document.addEventListener("pointerlockchange",onLock);
     renderer.domElement.addEventListener("click",onClick);
+    renderer.domElement.addEventListener("pointerdown",onPointerDown,{passive:false});
+    renderer.domElement.addEventListener("pointermove",onPointerMove,{passive:false});
+    renderer.domElement.addEventListener("pointerup",onPointerUp);
+    renderer.domElement.addEventListener("pointercancel",onPointerUp);
     const clock=new THREE.Clock();
     const animate=()=>{
       if(disposed)return;
       requestAnimationFrame(animate);
       const dt=Math.min(clock.getDelta(),0.05);
       const speed=keys.ShiftLeft?5.2:3.2;
-      const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
-      const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+      const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-touchMoveY;
+      const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+touchMoveX;
       const dir=new THREE.Vector3(side,0,-forward).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
       camera.position.addScaledVector(dir,speed*dt);
       camera.position.x=THREE.MathUtils.clamp(camera.position.x,-6.2,6.2);
@@ -190,12 +223,14 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
     animate();
     const resize=()=>{const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);};
     const observer=new ResizeObserver(resize);observer.observe(mount);
-    apiRef.current={exit:()=>document.exitPointerLock?.(),camera};
+    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact};
     callbacksRef.current.onSceneReady?.(apiRef.current);
     return ()=>{
       disposed=true;observer.disconnect();window.removeEventListener("keydown",onKeyDown);window.removeEventListener("keyup",onKeyUp);
       window.removeEventListener("mousemove",onMouseMove);document.removeEventListener("pointerlockchange",onLock);
-      renderer.domElement.removeEventListener("click",onClick);renderer.dispose();
+      renderer.domElement.removeEventListener("click",onClick);
+      renderer.domElement.removeEventListener("pointerdown",onPointerDown);renderer.domElement.removeEventListener("pointermove",onPointerMove);
+      renderer.domElement.removeEventListener("pointerup",onPointerUp);renderer.domElement.removeEventListener("pointercancel",onPointerUp);renderer.dispose();
       scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});
       if(mount.contains(renderer.domElement))mount.removeChild(renderer.domElement);
     };
