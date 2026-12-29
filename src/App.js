@@ -1,0 +1,317 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+
+const ITEMS = [
+  { id:"water", name:"생수", price:1000, cost:500, color:"#65b9e8", stock:8, kind:"bottle" },
+  { id:"ramen", name:"컵라면", price:1500, cost:850, color:"#f2a33a", stock:8, kind:"box" },
+  { id:"cola", name:"콜라", price:1800, cost:950, color:"#a83c32", stock:8, kind:"can" },
+  { id:"milk", name:"우유", price:2200, cost:1300, color:"#e9e8d9", stock:6, kind:"carton" },
+  { id:"snack", name:"과자", price:1700, cost:900, color:"#e6c34e", stock:8, kind:"bag" },
+  { id:"coffee", name:"커피", price:2000, cost:1100, color:"#74513c", stock:6, kind:"can" }
+];
+
+function money(n) { return Math.floor(n).toLocaleString("ko-KR") + "원"; }
+
+function makeProduct(item, x, y, z, index) {
+  const group = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({ color:item.color, roughness:0.48, metalness:item.kind==="can" ? 0.35 : 0.02 });
+  let mesh;
+  if (item.kind === "bottle") {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.12,0.42,16), material);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,0.055,12), new THREE.MeshStandardMaterial({color:"#d9edf4"}));
+    cap.position.y=0.235; group.add(cap);
+  } else if (item.kind === "can") {
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.105,0.32,20), material);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.106,0.106,0.012,20), new THREE.MeshStandardMaterial({color:"#c4c9c9",metalness:0.75,roughness:0.25}));
+    top.position.y=0.166; group.add(top);
+  } else {
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(item.kind==="bag"?0.25:0.22,item.kind==="bag"?0.3:0.28,0.16), material);
+  }
+  mesh.castShadow=true; mesh.receiveShadow=true; group.add(mesh);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.012,0.13,0.166), new THREE.MeshStandardMaterial({color:"#ffffff",roughness:0.7}));
+  stripe.position.set(0,0,0.084); group.add(stripe);
+  group.position.set(x,y,z);
+  group.userData = { itemId:item.id, label:item.name, slot:index };
+  return group;
+}
+
+function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady }) {
+  const mountRef = useRef(null);
+  const apiRef = useRef(null);
+  const callbacksRef = useRef({onSelect,onNearCounter,onSceneReady});
+  callbacksRef.current = {onSelect,onNearCounter,onSceneReady};
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#aab5b1");
+    scene.fog = new THREE.Fog("#aab5b1", 12, 29);
+    const camera = new THREE.PerspectiveCamera(68, mount.clientWidth/mount.clientHeight, 0.1, 80);
+    camera.position.set(0,1.65,7.2);
+    camera.rotation.order = "YXZ";
+    const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:"high-performance"});
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.7));
+    renderer.setSize(mount.clientWidth,mount.clientHeight);
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace=THREE.SRGBColorSpace;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.15;
+    mount.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight("#e4f0ff","#6b6254",2.0));
+    const key = new THREE.DirectionalLight("#fff0d8",3.0);
+    key.position.set(-4,9,5); key.castShadow=true;
+    key.shadow.mapSize.set(1024,1024); key.shadow.camera.left=-12; key.shadow.camera.right=12; key.shadow.camera.top=12; key.shadow.camera.bottom=-12;
+    scene.add(key);
+    const ceilingLight = new THREE.PointLight("#fff1d6",28,14); ceilingLight.position.set(0,3.7,0); scene.add(ceilingLight);
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(18,18),new THREE.MeshStandardMaterial({color:"#777b76",roughness:0.86}));
+    floor.rotation.x=-Math.PI/2; floor.position.y=0; floor.receiveShadow=true; scene.add(floor);
+    const tileMat = new THREE.MeshStandardMaterial({color:"#999d96",roughness:0.92});
+    for(let x=-8;x<=8;x+=1) for(let z=-7;z<=7;z+=1) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.012,0.003,0.98),tileMat);
+      line.position.set(x,0.006,z); scene.add(line);
+      const line2 = new THREE.Mesh(new THREE.BoxGeometry(0.98,0.003,0.012),tileMat);
+      line2.position.set(x,0.006,z); scene.add(line2);
+    }
+    const wallMat = new THREE.MeshStandardMaterial({color:"#d6d1c5",roughness:0.9});
+    const back = new THREE.Mesh(new THREE.BoxGeometry(14,4,0.22),wallMat); back.position.set(0,2,-7); back.receiveShadow=true; scene.add(back);
+    const left = new THREE.Mesh(new THREE.BoxGeometry(0.22,4,14),wallMat); left.position.set(-7,2,0); scene.add(left);
+    const right = new THREE.Mesh(new THREE.BoxGeometry(0.22,4,14),wallMat); right.position.set(7,2,0); scene.add(right);
+    const ceiling = new THREE.Mesh(new THREE.BoxGeometry(14,0.18,14),new THREE.MeshStandardMaterial({color:"#e8e5dc"})); ceiling.position.y=4; scene.add(ceiling);
+
+    // Entrance glass and sign
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.8,2.7,0.06),new THREE.MeshPhysicalMaterial({color:"#b7d9df",transparent:true,opacity:0.24,roughness:0.08,metalness:0.1}));
+    glass.position.set(0,1.4,6.88); scene.add(glass);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(4.8,0.48,0.18),new THREE.MeshStandardMaterial({color:"#174f3d",emissive:"#0b2419",emissiveIntensity:0.4}));
+    sign.position.set(0,3.55,-6.82); scene.add(sign);
+    const signText = document.createElement("canvas"); signText.width=512; signText.height=64;
+    const ctx=signText.getContext("2d"); ctx.fillStyle="#ffffff"; ctx.font="bold 42px sans-serif"; ctx.textAlign="center"; ctx.fillText("MINI MART  24H",256,47);
+    const signTex=new THREE.CanvasTexture(signText);
+    const signFace=new THREE.Mesh(new THREE.PlaneGeometry(4.5,0.42),new THREE.MeshBasicMaterial({map:signTex,transparent:true}));
+    signFace.position.set(0,3.55,-6.71); scene.add(signFace);
+
+    const shelfMat=new THREE.MeshStandardMaterial({color:"#454b49",metalness:0.48,roughness:0.42});
+    const shelfBoards=new THREE.MeshStandardMaterial({color:"#c5c1b5",roughness:0.65});
+    const shelves=[];
+    for(let row=0;row<2;row++) {
+      const z=row===0?-2.5:0.4;
+      const frame=new THREE.Mesh(new THREE.BoxGeometry(4.8,2.25,0.48),shelfMat);
+      frame.position.set(-1.1,1.18,z); frame.castShadow=true; frame.receiveShadow=true; scene.add(frame);
+      const backing=new THREE.Mesh(new THREE.BoxGeometry(4.68,2.08,0.035),new THREE.MeshStandardMaterial({color:"#777b78"}));
+      backing.position.set(-1.1,1.18,z+0.245); scene.add(backing);
+      for(let level=0;level<4;level++) {
+        const board=new THREE.Mesh(new THREE.BoxGeometry(4.75,0.07,0.62),shelfBoards);
+        board.position.set(-1.1,0.38+level*0.58,z+0.03); board.castShadow=true; board.receiveShadow=true; scene.add(board);
+        for(let p=0;p<8;p++) {
+          const item=ITEMS[(p+level*2+row)%ITEMS.length];
+          const x=-3.12+p*0.58;
+          const product=makeProduct(item,x,0.64+level*0.58,z+0.39,p);
+          product.userData.itemId=item.id; product.userData.label=item.name;
+          product.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});
+          scene.add(product); shelves.push(product);
+        }
+      }
+      // shelf edge price strips
+      for(let level=0;level<4;level++) {
+        const strip=new THREE.Mesh(new THREE.BoxGeometry(4.72,0.055,0.025),new THREE.MeshStandardMaterial({color:"#f0eee5"}));
+        strip.position.set(-1.1,0.34+level*0.58,z+0.35); scene.add(strip);
+      }
+    }
+
+    // Refrigerated drinks wall
+    const cooler=new THREE.Mesh(new THREE.BoxGeometry(2.0,2.65,0.72),new THREE.MeshStandardMaterial({color:"#303c40",metalness:0.5,roughness:0.3}));
+    cooler.position.set(5.65,1.35,-4.6); cooler.castShadow=true; scene.add(cooler);
+    const coolerGlass=new THREE.Mesh(new THREE.BoxGeometry(1.78,2.35,0.045),new THREE.MeshPhysicalMaterial({color:"#b9dce5",transparent:true,opacity:0.22,roughness:0.1,metalness:0.25}));
+    coolerGlass.position.set(5.65,1.4,-4.2); scene.add(coolerGlass);
+    for(let i=0;i<12;i++) {
+      const p=makeProduct(ITEMS[i%3],5.15+(i%3)*0.48,0.58+Math.floor(i/3)*0.58,-4.12,i);
+      scene.add(p); shelves.push(p);
+    }
+
+    // Checkout counter
+    const counter=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.05,1.05),new THREE.MeshStandardMaterial({color:"#59483a",roughness:0.55}));
+    counter.position.set(4.2,0.52,3.2); counter.castShadow=true; counter.receiveShadow=true; scene.add(counter);
+    const top=new THREE.Mesh(new THREE.BoxGeometry(2.9,0.09,1.12),new THREE.MeshStandardMaterial({color:"#262d2b",metalness:0.25,roughness:0.35}));
+    top.position.set(4.2,1.08,3.2); scene.add(top);
+    const register=new THREE.Mesh(new THREE.BoxGeometry(0.48,0.3,0.38),new THREE.MeshStandardMaterial({color:"#1d2727",metalness:0.35}));
+    register.position.set(3.65,1.27,3.15); scene.add(register);
+    const screen=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.22,0.025),new THREE.MeshBasicMaterial({color:"#6ad5a1"}));
+    screen.position.set(3.65,1.28,2.95); scene.add(screen);
+
+    // Decorative wall panels, ceiling lights and entrance mat
+    for(let i=0;i<4;i++) {
+      const lamp=new THREE.Mesh(new THREE.BoxGeometry(2.2,0.06,0.42),new THREE.MeshStandardMaterial({color:"#fff7df",emissive:"#fff0c8",emissiveIntensity:0.7}));
+      lamp.position.set(-4.5+i*3,3.82,1.2); scene.add(lamp);
+    }
+    const mat=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.035,1.1),new THREE.MeshStandardMaterial({color:"#354b43",roughness:1}));
+    mat.position.set(0,0.02,5.6); scene.add(mat);
+
+    const raycaster=new THREE.Raycaster();
+    const pointer=new THREE.Vector2(0,0);
+    const keys={};
+    let yaw=0,pitch=0,locked=false,disposed=false;
+    const productMeshes=[];
+    shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
+    const onKeyDown=e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();if(e.code==="KeyE")interact();};
+    const onKeyUp=e=>{keys[e.code]=false;};
+    const onMouseMove=e=>{if(!locked)return;yaw-=e.movementX*0.0022;pitch-=e.movementY*0.0018;pitch=Math.max(-1.15,Math.min(1.15,pitch));camera.rotation.set(pitch,yaw,0,"YXZ");};
+    const onClick=()=>{if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
+    function interact(){
+      raycaster.setFromCamera(pointer,camera);
+      const hit=raycaster.intersectObjects(productMeshes,false)[0];
+      if(hit&&hit.distance<3.2){const id=hit.object.userData.itemId;const item=ITEMS.find(x=>x.id===id);if(item)callbacksRef.current.onSelect?.(item);}
+      const pos=camera.position;
+      if(Math.hypot(pos.x-4.2,pos.z-3.2)<2.8)callbacksRef.current.onNearCounter?.();
+    }
+    const onLock=()=>{locked=document.pointerLockElement===renderer.domElement;};
+    window.addEventListener("keydown",onKeyDown);window.addEventListener("keyup",onKeyUp);
+    window.addEventListener("mousemove",onMouseMove);document.addEventListener("pointerlockchange",onLock);
+    renderer.domElement.addEventListener("click",onClick);
+    const clock=new THREE.Clock();
+    const animate=()=>{
+      if(disposed)return;
+      requestAnimationFrame(animate);
+      const dt=Math.min(clock.getDelta(),0.05);
+      const speed=keys.ShiftLeft?5.2:3.2;
+      const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+      const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+      const dir=new THREE.Vector3(side,0,-forward).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+      camera.position.addScaledVector(dir,speed*dt);
+      camera.position.x=THREE.MathUtils.clamp(camera.position.x,-6.2,6.2);
+      camera.position.z=THREE.MathUtils.clamp(camera.position.z,-6.2,6.2);
+      camera.position.y=1.65;
+      renderer.render(scene,camera);
+    };
+    animate();
+    const resize=()=>{const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);};
+    const observer=new ResizeObserver(resize);observer.observe(mount);
+    apiRef.current={exit:()=>document.exitPointerLock?.(),camera};
+    callbacksRef.current.onSceneReady?.(apiRef.current);
+    return ()=>{
+      disposed=true;observer.disconnect();window.removeEventListener("keydown",onKeyDown);window.removeEventListener("keyup",onKeyUp);
+      window.removeEventListener("mousemove",onMouseMove);document.removeEventListener("pointerlockchange",onLock);
+      renderer.domElement.removeEventListener("click",onClick);renderer.dispose();
+      scene.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});
+      if(mount.contains(renderer.domElement))mount.removeChild(renderer.domElement);
+    };
+  },[]);
+
+  useEffect(()=>{
+    // Inventory changes are reflected by a subtle HUD refresh; geometry stays stable for performance.
+  },[stock,customers]);
+  return <div className="scene" ref={mountRef} />;
+}
+
+export default function App(){
+  const [stock,setStock]=useState(()=>Object.fromEntries(ITEMS.map(i=>[i.id,i.stock])));
+  const [backroom,setBackroom]=useState(()=>Object.fromEntries(ITEMS.map(i=>[i.id,12])));
+  const [cash,setCash]=useState(50000);
+  const [revenue,setRevenue]=useState(0);
+  const [day,setDay]=useState(1);
+  const [customers,setCustomers]=useState([]);
+  const [selected,setSelected]=useState(null);
+  const [notice,setNotice]=useState("영업 준비가 끝났습니다. 매장을 둘러보세요.");
+  const [mode,setMode]=useState("store");
+  const [order,setOrder]=useState({});
+  const [queue,setQueue]=useState([]);
+  const [scanned,setScanned]=useState([]);
+  const [open,setOpen]=useState(false);
+  const [sceneApi,setSceneApi]=useState(null);
+  const [sales,setSales]=useState(0);
+  const timerRef=useRef(null);
+  const nextId=useRef(1);
+
+  const spawnCustomer=useCallback(()=>{
+    if(!open)return;
+    setCustomers(prev=>{
+      if(prev.length>=4)return prev;
+      const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];
+      const id=nextId.current++;
+      return [...prev,{id,itemId:item.id,step:"browsing",name:["민수","서연","지훈","지우","도윤"][Math.floor(Math.random()*5)]}];
+    });
+  },[open]);
+  useEffect(()=>{
+    if(!open)return;
+    timerRef.current=setInterval(()=>{
+      spawnCustomer();
+      setCustomers(prev=>prev.map(c=>c.step==="browsing"?{...c,step:"checkout"}:c.step==="checkout"?{...c,step:"waiting"}:c));
+    },8500);
+    return()=>clearInterval(timerRef.current);
+  },[open,spawnCustomer]);
+
+  const addToCart=(item)=>{
+    if(stock[item.id]<=0){setNotice(item.name+" 재고가 없습니다.");return;}
+    setStock(s=>({...s,[item.id]:s[item.id]-1}));
+    setQueue(q=>[...q,{...item,customer:"손님"}]);
+    setNotice(item.name+" 상품을 손님이 구매했습니다. 계산대에서 결제하세요.");
+  };
+  const startOpen=()=>{setOpen(true);setMode("store");setNotice("영업을 시작했습니다. 손님이 들어오고 있습니다.");};
+  const closeDay=()=>{
+    setOpen(false);
+    const profit=revenue;
+    setNotice("영업 종료! 오늘 매출 "+money(sales)+" · 현재 보유 현금 "+money(cash)+".");
+    setDay(d=>d+1);setSales(0);setRevenue(0);setCustomers([]);setMode("store");
+  };
+  const checkout=()=>{
+    if(!queue.length){setNotice("계산할 상품이 없습니다.");return;}
+    const item=queue[0];
+    setCash(c=>c+item.price);setRevenue(r=>r+item.price-item.cost);setSales(s=>s+item.price);
+    setQueue(q=>q.slice(1));setCustomers(c=>c.slice(1));
+    setNotice(item.name+" 결제 완료 · "+money(item.price));
+  };
+  const placeOrder=()=>{
+    const entries=Object.entries(order).filter(([,v])=>Number(v)>0);
+    if(!entries.length){setNotice("발주할 상품 수량을 입력하세요.");return;}
+    const total=entries.reduce((sum,[id,n])=>sum+ITEMS.find(i=>i.id===id).cost*Number(n),0);
+    if(total>cash){setNotice("보유 현금이 부족합니다.");return;}
+    setCash(c=>c-total);
+    setBackroom(b=>{const next={...b};entries.forEach(([id,n])=>next[id]+=Number(n));return next;});
+    setOrder({});setNotice("발주한 상품이 창고에 입고되었습니다.");
+  };
+  const restock=(item)=>{
+    if(backroom[item.id]<=0){setNotice("창고 재고가 없습니다.");return;}
+    setBackroom(b=>({...b,[item.id]:b[item.id]-1}));
+    setStock(s=>({...s,[item.id]:s[item.id]+1}));
+    setNotice(item.name+" 상품을 매장에 진열했습니다.");
+  };
+  const totalStock=Object.values(stock).reduce((a,b)=>a+b,0);
+  return <div className="game-shell">
+    <header className="topbar">
+      <div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>CONVENIENCE STORE SIMULATOR</small></div></div>
+      <div className="top-stats"><div><small>DAY</small><b>{String(day).padStart(2,"0")}</b></div><div><small>보유 현금</small><b>{money(cash)}</b></div><div><small>오늘 매출</small><b>{money(sales)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
+    </header>
+    <main className="layout">
+      <section className="game-view">
+        <StoreScene onSelect={setSelected} onNearCounter={()=>setNotice("계산대 근처입니다. 오른쪽 패널에서 결제를 진행하세요.")} stock={stock} customers={customers} onSceneReady={setSceneApi}/>
+        <div className="view-top"><span className="location-tag">● 매장 내부 / 1층</span><span className="time-tag">{open?"OPEN 24H":"CLOSED"}</span></div>
+        <div className="crosshair">+</div>
+        <div className="view-bottom"><span>WASD 이동</span><span>마우스 시점</span><span>클릭 / E 상호작용</span><span>SHIFT 달리기</span></div>
+        {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>오늘의 영업을<br/>준비하세요.</h1><p>상품을 진열하고 계산대를 확인한 뒤 영업을 시작하세요.</p><button className="primary large" onClick={startOpen}>영업 시작하기 <span>→</span></button></div></div>}
+      </section>
+      <aside className="control-panel">
+        <div className="panel-tabs">
+          <button className={mode==="store"?"active":""} onClick={()=>setMode("store")}>매장</button>
+          <button className={mode==="inventory"?"active":""} onClick={()=>setMode("inventory")}>재고</button>
+          <button className={mode==="order"?"active":""} onClick={()=>setMode("order")}>발주</button>
+        </div>
+        <div className="notice"><span>안내</span>{notice}</div>
+        {mode==="store"&&<>
+          <div className="panel-heading"><div><small>STORE FLOOR</small><h2>매장 현황</h2></div><span className="live-dot">{open?"LIVE":"READY"}</span></div>
+          <div className="metric-grid"><div><small>진열 재고</small><b>{totalStock}<em>개</em></b></div><div><small>대기 손님</small><b>{queue.length}<em>명</em></b></div></div>
+          <div className="section-title">계산대 <span>{queue.length}건 대기</span></div>
+          {queue.length? <div className="checkout-card"><div className="product-thumb" style={{background:queue[0].color}}>{queue[0].name.slice(0,1)}</div><div className="checkout-info"><b>{queue[0].name}</b><small>일반 결제 · 손님</small><strong>{money(queue[0].price)}</strong></div><button className="primary" onClick={checkout}>결제</button></div>:<div className="empty-state">계산 대기 중인 상품이 없습니다.</div>}
+          <div className="section-title">방문 손님 <span>{customers.length}명 매장 내</span></div>
+          <div className="customer-list">{customers.length?customers.map(c=><div className="customer" key={c.id}><span className="avatar">{c.name[0]}</span><div><b>{c.name}</b><small>{ITEMS.find(i=>i.id===c.itemId)?.name} 찾는 중</small></div><span className="customer-state">{c.step==="browsing"?"쇼핑 중":"계산 대기"}</span></div>):<div className="empty-state">아직 방문한 손님이 없습니다.</div>}</div>
+          <div className="panel-footer"><button className="secondary" onClick={()=>setOpen(v=>!v)}>{open?"영업 일시 중지":"영업 재개"}</button><button className="text-button" onClick={closeDay}>영업 마감</button></div>
+        </>}
+        {mode==="inventory"&&<><div className="panel-heading"><div><small>INVENTORY</small><h2>재고 관리</h2></div></div><div className="inventory-list">{ITEMS.map(i=><div className="inventory-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><div className="inventory-name"><b>{i.name}</b><small>판매가 {money(i.price)}</small></div><div className="stock-count"><b>{stock[i.id]}</b><small>진열 / {backroom[i.id]} 창고</small></div><button className="small-button" disabled={backroom[i.id]<=0} onClick={()=>restock(i)}>진열 +1</button></div>)}</div><p className="hint">창고 상품을 매장 진열대로 옮겨 손님이 구매할 수 있도록 하세요.</p></>}
+        {mode==="order"&&<><div className="panel-heading"><div><small>SUPPLY ORDER</small><h2>상품 발주</h2></div></div><div className="order-list">{ITEMS.map(i=><div className="order-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><div className="inventory-name"><b>{i.name}</b><small>매입가 {money(i.cost)}</small></div><input type="number" min="0" max="99" value={order[i.id]||""} placeholder="0" onChange={e=>setOrder(o=>({...o,[i.id]:e.target.value}))}/></div>)}</div><div className="order-total"><span>발주 금액</span><b>{money(Object.entries(order).reduce((s,[id,n])=>s+(ITEMS.find(i=>i.id===id)?.cost||0)*(Number(n)||0),0))}</b></div><button className="primary full" onClick={placeOrder}>발주 및 입고</button><p className="hint">발주한 상품은 창고 재고로 입고됩니다. 재고 관리 탭에서 매장에 진열하세요.</p></>}
+        {selected&&<div className="selected-item"><button className="close" onClick={()=>setSelected(null)}>×</button><div className="selected-swatch" style={{background:selected.color}}/><div><small>선택한 상품</small><b>{selected.name}</b><span>{money(selected.price)}</span></div></div>}
+        <div className="footer-note">MINI MART <span>EARLY ACCESS 0.1</span></div>
+      </aside>
+    </main>
+  </div>;
+}
