@@ -35,12 +35,12 @@ function makeProduct(item, x, y, z, index) {
   return group;
 }
 
-function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady }) {
+function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, onSceneReady }) {
   const mountRef = useRef(null);
   const apiRef = useRef(null);
   const customerGroupRef = useRef(null);
-  const callbacksRef = useRef({onSelect,onNearCounter,onSceneReady});
-  callbacksRef.current = {onSelect,onNearCounter,onSceneReady};
+  const callbacksRef = useRef({onSelect,onNearCounter,onStockShelf,onSceneReady});
+  callbacksRef.current = {onSelect,onNearCounter,onStockShelf,onSceneReady};
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -159,6 +159,8 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
     let touchMoveX=0,touchMoveY=0;
     const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
+    const shelfTargets=[];
+    for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({visible:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
     const onKeyDown=e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();if(e.code==="KeyE")interact();};
     const onKeyUp=e=>{keys[e.code]=false;};
@@ -192,10 +194,10 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
     const onClick=()=>{if(coarsePointer){if(!touchMoved)interact();touchMoved=false;return;}if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
     function interact(){
       raycaster.setFromCamera(pointer,camera);
-      const hit=raycaster.intersectObjects(productMeshes,false)[0];
-      if(hit&&hit.distance<3.2){const id=hit.object.userData.itemId;const item=ITEMS.find(x=>x.id===id);if(item)callbacksRef.current.onSelect?.(item);}
+      const hit=raycaster.intersectObjects([...productMeshes,...shelfTargets],false)[0];
+      if(hit&&hit.distance<3.5){if(hit.object.userData.isShelf)callbacksRef.current.onStockShelf?.();else{const id=hit.object.userData.itemId;const item=ITEMS.find(x=>x.id===id);if(item)callbacksRef.current.onSelect?.(item);}}
       const pos=camera.position;
-      if(Math.hypot(pos.x-4.2,pos.z-3.2)<2.8)callbacksRef.current.onNearCounter?.();
+      if(Math.hypot(pos.x-3.65,pos.z-3.1)<2.5)callbacksRef.current.onNearCounter?.();
     }
     const onLock=()=>{locked=document.pointerLockElement===renderer.domElement;};
     window.addEventListener("keydown",onKeyDown);window.addEventListener("keyup",onKeyUp);
@@ -267,6 +269,8 @@ export default function App(){
   const [selected,setSelected]=useState(null);
   const [notice,setNotice]=useState("영업 준비가 끝났습니다. 매장을 둘러보세요.");
   const [mode,setMode]=useState("store");
+  const [posOpen,setPosOpen]=useState(false);
+  const [heldItem,setHeldItem]=useState(null);
   const [order,setOrder]=useState({});
   const [queue,setQueue]=useState([]);
   const [scanned,setScanned]=useState([]);
@@ -340,11 +344,12 @@ export default function App(){
     setBackroom(b=>{const next={...b};entries.forEach(([id,n])=>next[id]+=Number(n));return next;});
     setOrder({});setNotice("발주한 상품이 창고에 입고되었습니다.");
   };
-  const restock=(item)=>{
-    if(backroom[item.id]<=0){setNotice("창고 재고가 없습니다.");return;}
-    setBackroom(b=>({...b,[item.id]:b[item.id]-1}));
-    setStock(s=>({...s,[item.id]:s[item.id]+1}));
-    setNotice(item.name+" 상품을 매장에 진열했습니다.");
+  const restock=()=>{
+    if(!heldItem){setNotice("포스기 창고 탭에서 상품을 꺼내세요.");return;}
+    if(backroom[heldItem.id]<=0){setNotice("창고 재고가 없습니다.");setHeldItem(null);return;}
+    setBackroom(b=>({...b,[heldItem.id]:b[heldItem.id]-1}));
+    setStock(s=>({...s,[heldItem.id]:s[heldItem.id]+1}));
+    setNotice(heldItem.name+" 상품을 진열대에 진열했습니다.");setHeldItem(null);
   };
   const totalStock=Object.values(stock).reduce((a,b)=>a+b,0);
   return <div className="game-shell">
