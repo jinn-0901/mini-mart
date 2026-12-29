@@ -107,6 +107,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
         const board=new THREE.Mesh(new THREE.BoxGeometry(4.75,0.07,0.62),shelfBoards);
         board.position.set(-1.1,0.38+level*0.58,z+0.03); board.castShadow=true; board.receiveShadow=true; scene.add(board);
         for(let p=0;p<8;p++) {
+          if(row===1&&level>=2)continue;
           const item=ITEMS[(p+level*2+row)%ITEMS.length];
           const x=-3.12+p*0.58;
           const product=makeProduct(item,x,0.64+level*0.58,z+0.39,p);
@@ -165,7 +166,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
     let placedCount=64;
-    const placeProduct=(item)=>{const col=placedCount%8;const row=Math.floor(placedCount/8)%2;const level=Math.floor(placedCount/16)%4;const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,(row===0?-2.5:0.4)+0.39,placedCount);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});scene.add(group);group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;productMeshes.push(o);}});placedCount++;};
+    const placeProduct=(item)=>{const col=placedCount%8;const level=Math.floor(placedCount/8)%4;const row=Math.floor(placedCount/32);const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,(row===0?-2.5:0.4)+0.39,placedCount);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});scene.add(group);group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;productMeshes.push(o);}});placedCount++;};
     const shelfTargets=[];
     for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
