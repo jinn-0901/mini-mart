@@ -60,3 +60,31 @@ html,body,#root{width:100%;height:100%;overflow:hidden}
 .pos-footer{padding:12px 17px;border-top:1px solid #354439;display:flex;align-items:center;gap:14px;color:#98a99b;font:9px 'DM Mono',monospace}.pos-footer button{margin-left:auto}
 .item-inspect{position:absolute;left:50%;bottom:65px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:10px 13px;background:#17231def;border:1px solid #70845b;border-radius:7px;z-index:7;min-width:190px}.item-inspect>div:nth-child(2){display:flex;flex-direction:column;gap:3px;flex:1}.item-inspect small{font-size:8px;color:#9ba99d}.item-inspect b{font-size:11px}.item-inspect span{font:10px 'DM Mono',monospace;color:#c6e69e}.item-inspect .pos-close{width:25px;height:25px}
 @media(max-width:760px){.immersive-hud{height:48px;padding:0 10px;gap:9px}.immersive-hud .brand{gap:7px}.immersive-hud .brand-mark{width:27px;height:27px;font-size:15px}.immersive-hud .brand strong{font-size:9px}.immersive-hud .brand small{font-size:7px}.immersive-hud .status{font-size:8px;padding:5px 7px}.hud-money small{font-size:7px}.hud-money b{font-size:10px}.world-bottom{left:10px;right:10px;bottom:12px;transform:none;max-width:none;justify-content:space-between;gap:6px}.world-hint{font-size:8px;white-space:normal;line-height:1.4;padding:8px;max-width:calc(100% - 90px)}.world-action{font-size:10px;padding:11px 12px;white-space:nowrap}.hud-customers{top:52px;right:9px;font-size:8px;padding:6px}.held-chip{top:52px;left:9px;font-size:9px;padding:6px 8px}.notice-toast{bottom:62px;font-size:9px}.pos-backdrop{padding:8px;align-items:end}.pos-window{max-height:86dvh;border-radius:12px 12px 8px 8px}.pos-header{padding:13px 14px 10px}.pos-header h2{font-size:15px}.pos-content{padding:12px 13px}.pos-row{gap:7px;padding:9px 3px}.pos-row>b{font-size:10px;min-width:42px}.pos-row>small{font-size:8px}.pos-summary>div{padding:8px}.pos-summary b{font-size:10px}.pos-summary small{font-size:8px}.pos-footer{padding:10px;gap:7px;font-size:8px}.pos-footer button{font-size:9px;padding:8px}.item-inspect{bottom:62px}.closed-card{padding:22px}}
+
+/* Physical checkout + separated mobile controls */
+.mobile-joystick{display:none}
+.customer-bubble{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:8;min-width:210px;max-width:min(82vw,360px);padding:12px 16px;background:#fffdf3;color:#282b24;border:2px solid #272a23;border-radius:14px;box-shadow:4px 5px 0 #1118;text-align:center;pointer-events:none}
+.customer-bubble:after{content:"";position:absolute;left:50%;bottom:-13px;width:18px;height:18px;background:#fffdf3;border-right:2px solid #272a23;border-bottom:2px solid #272a23;transform:translateX(-50%) rotate(45deg)}
+.customer-bubble b{display:block;font-size:12px;margin-bottom:5px;color:#9b3e2e}
+.customer-bubble span{display:block;font-size:13px;font-weight:800;line-height:1.45}
+.customer-bubble small{display:block;margin-top:6px;font-size:10px;color:#62665c}
+.checkout-desk{position:absolute;right:16px;bottom:82px;z-index:9;width:min(300px,calc(100% - 32px));padding:14px;background:#17231ff2;border:2px solid #d5e6c1;border-radius:10px;box-shadow:0 8px 30px #0008;color:#edf3e9}
+.checkout-desk-title{font:10px 'DM Mono',monospace;letter-spacing:1px;color:#b6e36b;border-bottom:1px solid #ffffff24;padding-bottom:8px}
+.checkout-desk p{font-size:12px;line-height:1.5;margin:10px 0}
+.checkout-desk .primary{width:100%;padding:12px;font-size:11px}
+.bag-option{display:flex;align-items:center;gap:8px;font-size:11px;margin:9px 0}
+.bag-option input{accent-color:#b6e36b;width:16px;height:16px}
+.cash-input-label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;margin:10px 0}
+.cash-input-label input{width:130px;padding:8px;background:#0c1510;border:1px solid #50634e;border-radius:5px;color:#fff;text-align:right;font:12px 'DM Mono',monospace}
+.change-line{display:flex;justify-content:space-between;padding:9px 0 12px;border-top:1px solid #ffffff22;font-size:11px;color:#b6c4b4}
+.change-line b{font:700 14px 'DM Mono',monospace;color:#d4f0a8}
+@media(max-width:760px){
+ .mobile-joystick{display:block;position:absolute;left:18px;bottom:78px;z-index:7;width:112px;height:112px;border-radius:50%;background:#101a16a8;border:2px solid #dcebd455;box-shadow:0 4px 18px #0007;touch-action:none;pointer-events:auto}
+ .mobile-joystick:before{content:"이동";position:absolute;left:50%;top:8px;transform:translateX(-50%);font-size:8px;color:#e7f0e2;letter-spacing:1px}
+ .joystick-knob{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;border-radius:50%;background:#b6e36b;border:2px solid #efffd8;box-shadow:0 2px 8px #0008;pointer-events:none}
+ .checkout-desk{right:10px;bottom:76px;width:min(270px,calc(100% - 20px));padding:11px}
+ .checkout-desk p{font-size:11px}
+ .customer-bubble{top:14%;padding:10px 13px;min-width:190px}
+ .customer-bubble span{font-size:12px}
+ .world-bottom{bottom:12px}
+}
