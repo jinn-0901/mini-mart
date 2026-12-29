@@ -14,3 +14,23 @@
 @media(max-width:1050px){.layout{grid-template-columns:minmax(0,1fr) 320px}.top-stats{gap:16px}.game-view,.control-panel{min-height:560px}}
 @media(max-width:760px){.game-shell{padding:0 10px 12px}.topbar{height:68px}.brand-mark{width:33px;height:33px}.brand strong{font-size:12px}.brand small{font-size:7px}.top-stats{gap:10px}.top-stats>div:nth-child(3){display:none}.top-stats small{font-size:8px}.top-stats b{font-size:10px}.status{font-size:9px;padding:6px}.layout{display:flex;flex-direction:column;margin-top:10px;gap:10px}.game-view{min-height:56vh;min-height:440px}.control-panel{min-height:500px}.view-bottom{gap:8px;font-size:8px;padding:8px}.closed-card{padding:25px}.closed-card h1{font-size:29px}}
 @media(max-width:390px){.top-stats{gap:7px}.top-stats>div:nth-child(2){display:none}.view-bottom{gap:6px;font-size:7px}}
+
+
+/* Touch controls */
+.mobile-controls{display:none}
+@media(max-width:760px){
+  .scene, .scene canvas{touch-action:none}
+  .game-view{height:52svh;min-height:340px;max-height:520px}
+  .control-panel{min-height:0;padding:13px}
+  .notice{margin:10px 0 16px}
+  .mobile-controls{position:absolute;left:10px;right:10px;bottom:10px;display:flex;align-items:flex-end;justify-content:space-between;gap:6px;pointer-events:none}
+  .mobile-controls span{max-width:31%;padding:7px 8px;border-radius:5px;background:#111b18d9;border:1px solid #ffffff24;color:#e1e9e2;font-size:9px;line-height:1.4;text-align:center}
+  .mobile-controls button{pointer-events:auto;border:1px solid #d2f09b;background:#b6e36b;color:#1b2817;border-radius:7px;padding:12px 14px;font-size:11px;font-weight:800;box-shadow:0 3px 12px #0006;white-space:nowrap}
+  .view-bottom{display:none}
+  .crosshair{font-size:24px}
+  .panel-footer{margin-top:18px}
+}
+@media(max-width:390px){
+  .mobile-controls span{font-size:8px;padding:6px}
+  .mobile-controls button{padding:11px 10px}
+}
