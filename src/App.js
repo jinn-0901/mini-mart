@@ -172,6 +172,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, onCatchThief, stock
     const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
     const placeProduct=(item)=>{const idx=ITEMS.findIndex(i=>i.id===item.id);const row=idx<4?0:1;const level=idx<4?idx:idx-4;const col=shelfCounts[item.id]||0;if(col>=8){return false;}const z=row===0?-2.5:0.4;const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,z+0.39,col);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;o.userData.productGroup=group;productMeshes.push(o);}});scene.add(group);shelfCounts[item.id]=col+1;return true;};
+    const removeProduct=(itemId)=>{const mesh=productMeshes.find(o=>o.userData.itemId===itemId&&o.userData.productGroup?.parent===scene);const group=mesh?.userData.productGroup;if(!group)return false;scene.remove(group);group.traverse(o=>{if(o.isMesh){const index=productMeshes.indexOf(o);if(index>=0)productMeshes.splice(index,1);o.geometry?.dispose();if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material?.dispose();}});shelfCounts[itemId]=Math.max(0,(shelfCounts[itemId]||1)-1);return true;};
     const shelfTargets=[];
     for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
@@ -245,7 +246,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, onCatchThief, stock
     animate();
     const resize=()=>{const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);};
     const observer=new ResizeObserver(resize);observer.observe(mount);
-    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact,placeProduct,setHeldProduct};
+    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact,placeProduct,removeProduct,setHeldProduct};
     setHeldProduct(heldItem);
     callbacksRef.current.onSceneReady?.(apiRef.current);
     return ()=>{
@@ -335,7 +336,7 @@ export default function App(){
         if(escaped){setCash(v=>Math.max(0,v-5000*escaped));setReputation(v=>Math.max(0,v-12*escaped));setNotice("도둑이 출입문으로 달아났습니다! 현금과 평판을 잃었습니다.");setCombo(0);}
         return next;
       });
-      if(ticks>=rushUntil&&rushActive){setRushActive(false);}
+      if(rushUntil>0&&ticks>=rushUntil){setRushActive(false);rushUntil=0;}
       if(ticks%52===0){rushUntil=ticks+18;setRushActive(true);setNotice("퇴근 시간 러시! 손님이 몰려옵니다. 계산대를 비우세요!");}
       if(ticks%34===0&&!expiredItemRef.current){
         const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];
@@ -358,10 +359,10 @@ export default function App(){
       if(ticks%interval===1)spawnCustomer();
     },1000);
     return()=>clearInterval(timerRef.current);
-  },[open,spawnCustomer,rushActive]);
+  },[open,spawnCustomer]);
 
   const activeCustomer=customers.find(c=>c.step==="checkout");
-  const talkingCustomer=activeCustomer||customers[0];
+  const talkingCustomer=customers.find(c=>c.step==="theft")||activeCustomer||customers[0];
   const activeItem=activeCustomer?ITEMS.find(i=>i.id===activeCustomer.itemId):null;
   const talkingItem=talkingCustomer?ITEMS.find(i=>i.id===talkingCustomer.itemId):null;
   const isScanned=!!(activeCustomer&&scanned.includes(activeCustomer.id));
@@ -399,7 +400,7 @@ export default function App(){
   return <div className="game-shell immersive">
     <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
     <main className="immersive-world">
-      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{setCounterAccess(true);if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onCatchThief={catchThief} onStockShelf={()=>{if(expiredItemRef.current){const id=expiredItemRef.current;const item=ITEMS.find(i=>i.id===id);expiredItemRef.current=null;setExpiredItemId(null);setStock(s=>({...s,[id]:Math.max(0,s[id]-1)}));setReputation(v=>Math.min(100,v+3));setNotice((item?.name||"상품")+" 회수 완료! 유통기한 사고를 막았습니다.");}else if(heldItem){if(sceneApi?.placeProduct?.(heldItem)!==false)restock();else setNotice("해당 상품 진열 칸이 가득 찼습니다.");}else setNotice("창고 상품을 진열하거나 유통기한 임박 상품을 회수하세요.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
+      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{setCounterAccess(true);if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onCatchThief={catchThief} onStockShelf={()=>{if(expiredItemRef.current){const id=expiredItemRef.current;const item=ITEMS.find(i=>i.id===id);sceneApi?.removeProduct?.(id);expiredItemRef.current=null;setExpiredItemId(null);setStock(s=>({...s,[id]:Math.max(0,s[id]-1)}));setReputation(v=>Math.min(100,v+3));setNotice((item?.name||"상품")+" 회수 완료! 유통기한 사고를 막았습니다.");}else if(heldItem){if(sceneApi?.placeProduct?.(heldItem)!==false)restock();else setNotice("해당 상품 진열 칸이 가득 찼습니다.");}else setNotice("창고 상품을 진열하거나 유통기한 임박 상품을 회수하세요.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
       <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
       <div className="world-bottom"><div className="world-hint">{expiredItemId?<>유통기한 임박 상품 회수 · 진열대 앞에서 상호작용</>:heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{expiredItemId?"상품 회수":heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
