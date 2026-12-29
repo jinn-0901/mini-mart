@@ -131,3 +131,9 @@ input,textarea{ -webkit-user-select:text!important;user-select:text!important; }
  .world-action{min-width:102px;min-height:48px;font-size:11px}
  .notice-toast{bottom:66px;left:50%;max-width:calc(100% - 20px)}
 }
+
+
+/* Live gameplay event feedback */
+.event-banner{position:absolute;top:100px;left:50%;transform:translateX(-50%);z-index:12;max-width:calc(100% - 24px);padding:11px 16px;border:1px solid #f1c36a;background:#342617ed;color:#ffe0a0;border-radius:8px;font-size:12px;font-weight:900;text-align:center;box-shadow:0 5px 22px #0008;pointer-events:none;animation:eventPulse 1.1s ease-in-out infinite alternate}
+@keyframes eventPulse{from{filter:brightness(.92);transform:translateX(-50%) scale(1)}to{filter:brightness(1.16);transform:translateX(-50%) scale(1.025)}}
+@media(max-width:760px){.event-banner{top:88px;font-size:10px;padding:9px 12px;max-width:calc(100% - 18px)}}

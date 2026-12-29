@@ -35,12 +35,12 @@ function makeProduct(item, x, y, z, index) {
   return group;
 }
 
-function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, heldItem, onSceneReady }) {
+function StoreScene({ onSelect, onNearCounter, onStockShelf, onCatchThief, stock, customers, heldItem, onSceneReady }) {
   const mountRef = useRef(null);
   const apiRef = useRef(null);
   const customerGroupRef = useRef(null);
-  const callbacksRef = useRef({onSelect,onNearCounter,onStockShelf,onSceneReady});
-  callbacksRef.current = {onSelect,onNearCounter,onStockShelf,onSceneReady};
+  const callbacksRef = useRef({onSelect,onNearCounter,onStockShelf,onCatchThief,onSceneReady});
+  callbacksRef.current = {onSelect,onNearCounter,onStockShelf,onCatchThief,onSceneReady};
   const joystickRef = useRef(null);
 
   useEffect(() => {
@@ -208,6 +208,8 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, h
     };
     const onClick=()=>{if(coarsePointer){if(!touchMoved)interact();touchMoved=false;return;}if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
     function interact(){
+      const thief=customerGroup.children.find(p=>p.userData.isThief);
+      if(thief&&camera.position.distanceTo(thief.position)<1.9){callbacksRef.current.onCatchThief?.(thief.userData.customerId);return;}
       raycaster.setFromCamera(pointer,camera);
       const shelfHit=raycaster.intersectObjects(shelfTargets,false)[0];
       const productHit=raycaster.intersectObjects(productMeshes,false)[0];
@@ -264,15 +266,15 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, h
     customers.forEach((customer,index)=>{
       let person=group.children.find(p=>p.userData.customerId===customer.id);
       if(!person){
-        person=new THREE.Group();person.userData.customerId=customer.id;
+        person=new THREE.Group();person.userData.customerId=customer.id;person.userData.isThief=customer.step==="theft";
         const palette=["#3e6476","#8b5546","#6e7651","#766184","#b07b45","#b64b43"];
-        const body=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.24,0.72,12),new THREE.MeshStandardMaterial({color:palette[customer.id%palette.length],roughness:0.82}));body.position.y=0.55;body.castShadow=true;person.add(body);
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.24,0.72,12),new THREE.MeshStandardMaterial({color:customer.step==="theft"?"#b52f36":palette[customer.id%palette.length],roughness:0.82}));body.position.y=0.55;body.castShadow=true;person.add(body);
         const head=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,12),new THREE.MeshStandardMaterial({color:"#d7ae8c",roughness:0.9}));head.position.y=1.06;head.castShadow=true;person.add(head);
         const bag=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.28,0.16),new THREE.MeshStandardMaterial({color:"#b8a17b"}));bag.position.set(0.3,0.42,0.05);person.add(bag);
-        person.position.set(0,0,6.3);group.add(person);
+        person.position.set(customer.step==="theft"?3.2:0,0,customer.step==="theft"?0.8:6.3);group.add(person);
       }
       const checkoutIndex=customers.filter(c=>c.step==="checkout").findIndex(c=>c.id===customer.id);
-      const target=customer.step==="entering"?new THREE.Vector3(0,0,4.6):customer.step==="browsing"?new THREE.Vector3(-2.4+(customer.id%3)*1.1,0,-0.4+(customer.id%2)*0.7):new THREE.Vector3(3.35-Math.max(0,checkoutIndex)*0.82,0,4.15+Math.max(0,checkoutIndex)*0.42);
+      const target=customer.step==="theft"?new THREE.Vector3(0,0,6.4):customer.step==="entering"?new THREE.Vector3(0,0,4.6):customer.step==="browsing"?new THREE.Vector3(-2.4+(customer.id%3)*1.1,0,-0.4+(customer.id%2)*0.7):new THREE.Vector3(3.35-Math.max(0,checkoutIndex)*0.82,0,4.15+Math.max(0,checkoutIndex)*0.42);
       person.userData.target=target;
     });
     [...group.children].forEach(p=>{if(!customers.some(c=>c.id===p.userData.customerId)){group.remove(p);p.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});}});
@@ -305,18 +307,58 @@ export default function App(){
   const [sales,setSales]=useState(0);
   const [reputation,setReputation]=useState(75);
   const [combo,setCombo]=useState(0);
+  const [expiredItemId,setExpiredItemId]=useState(null);
+  const [rushActive,setRushActive]=useState(false);
+  const expiredItemRef=useRef(null);
   const timerRef=useRef(null);
   const nextId=useRef(1);
 
   const spawnCustomer=useCallback(()=>{
     if(!open)return;
-    setCustomers(prev=>{if(prev.length>=4)return prev;const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];const id=nextId.current++;const isDifficult=Math.random()<0.28;return [...prev,{id,itemId:item.id,step:"entering",age:0,name:["민수","서연","지훈","지우","도윤","박사장"][Math.floor(Math.random()*6)],difficult:isDifficult,dialogue:isDifficult?["이거 1+1 아니에요? 아까 봤는데?","봉투 공짜죠? 당연히 줘야지.","현금영수증은요? 번호는 나중에 말할게요.","왜 이렇게 비싸요? 인터넷은 더 싼데."][Math.floor(Math.random()*4)]:"어서오세요~ 오늘도 바쁘네."}];});
+    setCustomers(prev=>{if(prev.length>=4)return prev;const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];const id=nextId.current++;const isDifficult=Math.random()<0.28;return [...prev,{id,itemId:item.id,step:"entering",age:0,name:["민수","서연","지훈","지우","도윤","박사장"][Math.floor(Math.random()*6)],difficult:isDifficult,dialogue:isDifficult?["이거 1+1 아니에요? 아까 봤는데?","봉투 공짜죠? 당연히 줘야지.","현금영수증은요? 번호는 나중에 말할게요.","왜 이렇게 비싸요? 인터넷은 더 싼데.","빨리 계산 안 해요? 뒤에 사람 많잖아요."][Math.floor(Math.random()*5)]:["어서오세요~","삼각김밥 어디 있어요?","오늘 행사 상품 있어요?","아… 카드 두고 왔나?"][Math.floor(Math.random()*4)]}];});
   },[open]);
   useEffect(()=>{
     if(!open)return;
-    let ticks=0;timerRef.current=setInterval(()=>{ticks++;setCustomers(prev=>{const next=[];let abandoned=0;prev.forEach(c=>{const age=(c.age||0)+1;const step=c.step==="entering"&&age>=2?"browsing":c.step==="browsing"&&age>=9?"checkout":c.step;if(step==="checkout"&&age>=28){abandoned++;return;}next.push({...c,age,step});});if(abandoned){setReputation(v=>Math.max(0,v-abandoned*5));setNotice("손님이 기다리다 화나서 나갔습니다! 평판 -"+(abandoned*5));setCombo(0);}return next;});if(ticks%12===1)spawnCustomer();},1000);
+    let ticks=0,rushUntil=0,expiryUntil=0;
+    timerRef.current=setInterval(()=>{
+      ticks++;
+      setCustomers(prev=>{
+        const next=[];let abandoned=0,escaped=0;
+        prev.forEach(c=>{
+          const age=(c.age||0)+1;
+          if(c.step==="theft"&&age>=8){escaped++;return;}
+          const step=c.step==="entering"&&age>=2?"browsing":c.step==="browsing"&&age>=9?"checkout":c.step;
+          if(step==="checkout"&&age>=30){abandoned++;return;}
+          next.push({...c,age,step});
+        });
+        if(abandoned){setReputation(v=>Math.max(0,v-abandoned*6));setNotice("손님이 기다리다 나갔습니다. 평판 -"+(abandoned*6));setCombo(0);}
+        if(escaped){setCash(v=>Math.max(0,v-5000*escaped));setReputation(v=>Math.max(0,v-12*escaped));setNotice("도둑이 출입문으로 달아났습니다! 현금과 평판을 잃었습니다.");setCombo(0);}
+        return next;
+      });
+      if(ticks>=rushUntil&&rushActive){setRushActive(false);}
+      if(ticks%52===0){rushUntil=ticks+18;setRushActive(true);setNotice("퇴근 시간 러시! 손님이 몰려옵니다. 계산대를 비우세요!");}
+      if(ticks%34===0&&!expiredItemRef.current){
+        const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];
+        expiredItemRef.current=item.id;expiryUntil=ticks+18;setExpiredItemId(item.id);
+        setNotice(item.name+" 유통기한 임박! 진열대에서 회수하세요.");
+      }
+      if(expiredItemRef.current&&ticks>=expiryUntil){
+        expiredItemRef.current=null;setExpiredItemId(null);
+        setReputation(v=>Math.max(0,v-4));setNotice("유통기한 지난 상품을 놓쳤습니다. 평판 -4");
+      }
+      if(ticks%39===0){
+        setCustomers(prev=>{
+          if(prev.length>=5||prev.some(c=>c.step==="theft"))return prev;
+          const item=ITEMS[Math.floor(Math.random()*ITEMS.length)],id=nextId.current++;
+          return [...prev,{id,itemId:item.id,step:"theft",age:0,name:"수상한 손님",difficult:false,dialogue:"어? 저 손님 물건을 들고 그냥 나가는데?!"}];
+        });
+        setNotice("수상한 손님이 물건을 들고 도망치려 합니다! 가까이 가서 E / 상호작용으로 잡으세요.");
+      }
+      const interval=rushUntil>ticks?5:11;
+      if(ticks%interval===1)spawnCustomer();
+    },1000);
     return()=>clearInterval(timerRef.current);
-  },[open,spawnCustomer]);
+  },[open,spawnCustomer,rushActive]);
 
   const activeCustomer=customers.find(c=>c.step==="checkout");
   const talkingCustomer=activeCustomer||customers[0];
@@ -344,6 +386,7 @@ export default function App(){
     setBackroom(b=>{const next={...b};entries.forEach(([id,n])=>next[id]+=Number(n));return next;});
     setOrder({});setNotice("발주한 상품이 창고에 입고되었습니다.");
   };
+  const catchThief=(id)=>{setCustomers(prev=>prev.filter(c=>c.id!==id));setCash(v=>v+2500);setReputation(v=>Math.min(100,v+5));setCombo(v=>v+1);setNotice("도둑 검거 성공! 물건을 되찾고 보상 2,500원을 받았습니다.");};
   const restock=()=>{
     if(!heldItem){setNotice("포스기 창고 탭에서 상품을 꺼내세요.");return;}
     if(backroom[heldItem.id]<=0){setNotice("창고 재고가 없습니다.");setHeldItem(null);return;}
@@ -356,12 +399,13 @@ export default function App(){
   return <div className="game-shell immersive">
     <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
     <main className="immersive-world">
-      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{setCounterAccess(true);if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onStockShelf={()=>{if(heldItem){if(sceneApi?.placeProduct?.(heldItem)!==false)restock();else setNotice("해당 상품 진열 칸이 가득 찼습니다.");}else setNotice("먼저 창고에서 상품을 손에 들어야 합니다.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
+      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{setCounterAccess(true);if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onCatchThief={catchThief} onStockShelf={()=>{if(expiredItemRef.current){const id=expiredItemRef.current;const item=ITEMS.find(i=>i.id===id);expiredItemRef.current=null;setExpiredItemId(null);setStock(s=>({...s,[id]:Math.max(0,s[id]-1)}));setReputation(v=>Math.min(100,v+3));setNotice((item?.name||"상품")+" 회수 완료! 유통기한 사고를 막았습니다.");}else if(heldItem){if(sceneApi?.placeProduct?.(heldItem)!==false)restock();else setNotice("해당 상품 진열 칸이 가득 찼습니다.");}else setNotice("창고 상품을 진열하거나 유통기한 임박 상품을 회수하세요.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
       <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
-      <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
+      <div className="world-bottom"><div className="world-hint">{expiredItemId?<>유통기한 임박 상품 회수 · 진열대 앞에서 상호작용</>:heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{expiredItemId?"상품 회수":heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
       <div className="hud-customers">손님 {customers.length}명 · 대기 {customers.filter(c=>c.step==="checkout").length}명 · 평판 {reputation} · 콤보 x{combo}</div>
-      {talkingCustomer&&<div className="customer-bubble"><b>{talkingCustomer.name}{talkingCustomer.difficult?" · 진상 손님":""}</b><span>{talkingCustomer.dialogue}</span><small>{talkingItem?.name} · {talkingItem?money(talkingItem.price):""}</small></div>}
+      {(expiredItemId||rushActive)&&<div className="event-banner">{expiredItemId?`⚠ ${ITEMS.find(i=>i.id===expiredItemId)?.name} 유통기한 임박 · 진열대 회수`:"🔥 퇴근 시간 러시 · 손님이 몰려옵니다"}</div>}
+      {talkingCustomer&&<div className="customer-bubble"><b>{talkingCustomer.name}{talkingCustomer.step==="theft"?" · 도둑":talkingCustomer.difficult?" · 진상 손님":""}</b><span>{talkingCustomer.dialogue}</span><small>{talkingItem?.name} · {talkingItem?money(talkingItem.price):""}</small></div>}
       {activeCustomer&&counterAccess&&<div className="checkout-desk"><div className="checkout-desk-title">계산대 · 바코드 리더기</div>{!isScanned?<><p>{activeCustomer.name}: "이거 계산해주세요."</p><button className="primary" onClick={scanAtRegister}>▤ 바코드 찍기</button></>:<><p>{activeItem?.name} · {money(activeItem?.price||0)} {bagOption?"· 봉투 100원":""}</p><label className="bag-option"><input type="checkbox" checked={bagOption} onChange={e=>setBagOption(e.target.checked)}/> 봉투 구매 (100원)</label><label className="cash-input-label">받은 현금<input inputMode="numeric" type="number" value={cashGiven} onChange={e=>setCashGiven(e.target.value)}/></label><div className="change-line">거스름돈 <b>{money(Math.max(0,(Number(cashGiven)||0)-(activeItem?.price||0)-(bagOption?100:0)))}</b></div><button className="primary" onClick={payCustomer}>현금 받고 결제 완료</button></>}</div>}
       {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>매장을 준비하세요.</h1><p>포스기에서 상품을 발주하고 창고에서 꺼내 직접 진열하세요.</p><button className="primary large" onClick={()=>setPosOpen(true)}>포스기 열기 <span>→</span></button><button className="secondary start-open" onClick={startOpen}>영업 시작</button></div></div>}
     </main>
