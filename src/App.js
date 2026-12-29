@@ -159,6 +159,8 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     let touchMoveX=0,touchMoveY=0;
     const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
+    let placedCount=0;
+    const placeProduct=(item)=>{const col=placedCount%8;const row=Math.floor(placedCount/8)%2;const level=Math.floor(placedCount/16)%4;const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,(row===0?-2.5:0.4)+0.39,placedCount);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});scene.add(group);group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;productMeshes.push(o);}});placedCount++;};
     const shelfTargets=[];
     for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({visible:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
@@ -194,8 +196,10 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     const onClick=()=>{if(coarsePointer){if(!touchMoved)interact();touchMoved=false;return;}if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
     function interact(){
       raycaster.setFromCamera(pointer,camera);
-      const hit=raycaster.intersectObjects([...productMeshes,...shelfTargets],false)[0];
-      if(hit&&hit.distance<3.5){if(hit.object.userData.isShelf)callbacksRef.current.onStockShelf?.();else{const id=hit.object.userData.itemId;const item=ITEMS.find(x=>x.id===id);if(item)callbacksRef.current.onSelect?.(item);}}
+      const shelfHit=raycaster.intersectObjects(shelfTargets,false)[0];
+      const productHit=raycaster.intersectObjects(productMeshes,false)[0];
+      if(shelfHit&&shelfHit.distance<3.5)callbacksRef.current.onStockShelf?.();
+      else if(productHit&&productHit.distance<3.5){const id=productHit.object.userData.itemId;const item=ITEMS.find(x=>x.id===id);if(item)callbacksRef.current.onSelect?.(item);}
       const pos=camera.position;
       if(Math.hypot(pos.x-3.65,pos.z-3.1)<2.5)callbacksRef.current.onNearCounter?.();
     }
@@ -225,7 +229,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     animate();
     const resize=()=>{const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);};
     const observer=new ResizeObserver(resize);observer.observe(mount);
-    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact};
+    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact,placeProduct};
     callbacksRef.current.onSceneReady?.(apiRef.current);
     return ()=>{
       disposed=true;observer.disconnect();window.removeEventListener("keydown",onKeyDown);window.removeEventListener("keyup",onKeyUp);
@@ -357,7 +361,7 @@ export default function App(){
   return <div className="game-shell immersive">
     <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
     <main className="immersive-world">
-      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>setPosOpen(true)} onStockShelf={restock} stock={stock} customers={customers} onSceneReady={setSceneApi}/>
+      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>setPosOpen(true)} onStockShelf={()=>{if(heldItem)sceneApi?.placeProduct?.(heldItem);restock();}} stock={stock} customers={customers} onSceneReady={setSceneApi}/>
       <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
       <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 드래그 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>상호작용</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
