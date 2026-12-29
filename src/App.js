@@ -35,12 +35,13 @@ function makeProduct(item, x, y, z, index) {
   return group;
 }
 
-function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, onSceneReady }) {
+function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, heldItem, onSceneReady }) {
   const mountRef = useRef(null);
   const apiRef = useRef(null);
   const customerGroupRef = useRef(null);
   const callbacksRef = useRef({onSelect,onNearCounter,onStockShelf,onSceneReady});
   callbacksRef.current = {onSelect,onNearCounter,onStockShelf,onSceneReady};
+  const joystickRef = useRef(null);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -84,8 +85,9 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     const ceiling = new THREE.Mesh(new THREE.BoxGeometry(14,0.18,14),new THREE.MeshStandardMaterial({color:"#e8e5dc"})); ceiling.position.y=4; scene.add(ceiling);
 
     // Entrance glass and sign
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.8,2.7,0.06),new THREE.MeshPhysicalMaterial({color:"#b7d9df",transparent:true,opacity:0.24,roughness:0.08,metalness:0.1}));
-    glass.position.set(0,1.4,6.88); scene.add(glass);
+    const glassMat = new THREE.MeshPhysicalMaterial({color:"#b7d9df",transparent:true,opacity:0.2,roughness:0.08,metalness:0.1});
+    [-1.15,1.15].forEach(x=>{const panel=new THREE.Mesh(new THREE.BoxGeometry(0.48,2.7,0.06),glassMat);panel.position.set(x,1.4,6.88);scene.add(panel);});
+    const doorFrame=new THREE.Mesh(new THREE.BoxGeometry(2.45,0.09,0.12),new THREE.MeshStandardMaterial({color:"#26332f",metalness:0.5}));doorFrame.position.set(0,2.78,6.88);scene.add(doorFrame);
     const sign = new THREE.Mesh(new THREE.BoxGeometry(4.8,0.48,0.18),new THREE.MeshStandardMaterial({color:"#174f3d",emissive:"#0b2419",emissiveIntensity:0.4}));
     sign.position.set(0,3.55,-6.82); scene.add(sign);
     const signText = document.createElement("canvas"); signText.width=512; signText.height=64;
@@ -97,6 +99,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     const shelfMat=new THREE.MeshStandardMaterial({color:"#454b49",metalness:0.48,roughness:0.42});
     const shelfBoards=new THREE.MeshStandardMaterial({color:"#c5c1b5",roughness:0.65});
     const shelves=[];
+    const shelfCounts=Object.fromEntries(ITEMS.map(i=>[i.id,0]));
     for(let row=0;row<2;row++) {
       const z=row===0?-2.5:0.4;
       const frame=new THREE.Mesh(new THREE.BoxGeometry(4.8,2.25,0.48),shelfMat);
@@ -108,9 +111,11 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
         board.position.set(-1.1,0.38+level*0.58,z+0.03); board.castShadow=true; board.receiveShadow=true; scene.add(board);
         for(let p=0;p<8;p++) {
           if(row===1&&level>=2)continue;
-          const item=ITEMS[(p+level*2+row)%ITEMS.length];
+          const item=ITEMS[(row*4+level)%ITEMS.length];
+          if(p>=item.stock)continue;
           const x=-3.12+p*0.58;
           const product=makeProduct(item,x,0.64+level*0.58,z+0.39,p);
+          shelfCounts[item.id]++;
           product.userData.itemId=item.id; product.userData.label=item.name;
           product.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});
           scene.add(product); shelves.push(product);
@@ -165,30 +170,32 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     let touchMoveX=0,touchMoveY=0;
     const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
-    let placedCount=64;
-    const placeProduct=(item)=>{const col=placedCount%8;const level=Math.floor(placedCount/8)%4;const row=Math.floor(placedCount/32);const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,(row===0?-2.5:0.4)+0.39,placedCount);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});scene.add(group);group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;productMeshes.push(o);}});placedCount++;};
+    const placeProduct=(item)=>{const idx=ITEMS.findIndex(i=>i.id===item.id);const row=idx<4?0:1;const level=idx<4?idx:idx-4;const col=shelfCounts[item.id]||0;if(col>=8){callbacksRef.current.onSelect?.(null);return;}const z=row===0?-2.5:0.4;const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,z+0.39,col);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;o.userData.productGroup=group;productMeshes.push(o);}});scene.add(group);shelfCounts[item.id]=col+1;};
     const shelfTargets=[];
     for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
+    const handGroup=new THREE.Group();handGroup.position.set(0.42,-0.38,-0.72);handGroup.rotation.set(-0.18,0.25,0.1);camera.add(handGroup);
+    const setHeldProduct=item=>{while(handGroup.children.length){const o=handGroup.children.pop();o.traverse?.(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}if(item){const obj=makeProduct(item,0,0,0,0);obj.scale.setScalar(0.82);obj.rotation.y=-0.25;handGroup.add(obj);}};
+    const joy=joystickRef.current;let joyPointer=null;
+    const joyDown=e=>{e.preventDefault();joyPointer=e.pointerId;joy.setPointerCapture?.(e.pointerId);joyMove(e);};
+    const joyMove=e=>{if(joyPointer!==e.pointerId)return;const r=joy.getBoundingClientRect();const dx=(e.clientX-(r.left+r.width/2))/(r.width*0.34);const dy=(e.clientY-(r.top+r.height/2))/(r.height*0.34);touchMoveX=THREE.MathUtils.clamp(dx,-1,1);touchMoveY=THREE.MathUtils.clamp(dy,-1,1);const knob=joy.querySelector(".joystick-knob");if(knob)knob.style.transform=`translate(${touchMoveX*25}px, ${touchMoveY*25}px)`;};
+    const joyUp=e=>{if(joyPointer!==e.pointerId)return;joyPointer=null;touchMoveX=0;touchMoveY=0;const knob=joy.querySelector(".joystick-knob");if(knob)knob.style.transform="translate(0,0)";};
+    joy?.addEventListener("pointerdown",joyDown);joy?.addEventListener("pointermove",joyMove);joy?.addEventListener("pointerup",joyUp);joy?.addEventListener("pointercancel",joyUp);
     const onKeyDown=e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();if(e.code==="KeyE")interact();};
     const onKeyUp=e=>{keys[e.code]=false;};
     const onMouseMove=e=>{if(!locked)return;yaw-=e.movementX*0.0022;pitch-=e.movementY*0.0018;pitch=Math.max(-1.15,Math.min(1.15,pitch));camera.rotation.set(pitch,yaw,0,"YXZ");};
     const onPointerDown=e=>{
       if(e.pointerType!=="touch")return;
-      e.preventDefault();
-      renderer.domElement.setPointerCapture?.(e.pointerId);
-      touchSide=e.clientX < window.innerWidth*0.48 ? "move" : "look";
-      touchStartX=touchLastX=e.clientX;touchStartY=touchLastY=e.clientY;touchMoved=false;
+      if(e.clientX < window.innerWidth*0.48)return;
+      e.preventDefault();renderer.domElement.setPointerCapture?.(e.pointerId);
+      touchSide="look";touchStartX=touchLastX=e.clientX;touchStartY=touchLastY=e.clientY;touchMoved=false;
     };
     const onPointerMove=e=>{
       if(e.pointerType!=="touch"||!touchSide)return;
       e.preventDefault();
       const dx=e.clientX-touchLastX,dy=e.clientY-touchLastY;
       if(Math.hypot(e.clientX-touchStartX,e.clientY-touchStartY)>7)touchMoved=true;
-      if(touchSide==="move"){
-        touchMoveX=THREE.MathUtils.clamp((e.clientX-touchStartX)/48,-1,1);
-        touchMoveY=THREE.MathUtils.clamp((e.clientY-touchStartY)/48,-1,1);
-      }else{
+      if(touchSide==="look"){
         yaw-=dx*0.006;pitch=Math.max(-1.15,Math.min(1.15,pitch-dy*0.005));
         camera.rotation.set(pitch,yaw,0,"YXZ");
       }
@@ -196,7 +203,6 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     };
     const onPointerUp=e=>{
       if(e.pointerType!=="touch")return;
-      if(touchSide==="move"){touchMoveX=0;touchMoveY=0;}
       touchSide=null;
     };
     const onClick=()=>{if(coarsePointer){if(!touchMoved)interact();touchMoved=false;return;}if(!locked){renderer.domElement.requestPointerLock?.();return;}interact();};
@@ -222,6 +228,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
       if(disposed)return;
       requestAnimationFrame(animate);
       const dt=Math.min(clock.getDelta(),0.05);
+      customerGroup.children.forEach(person=>{const target=person.userData.target;if(target){const delta=target.clone().sub(person.position);if(delta.length()>0.08){delta.normalize();person.position.addScaledVector(delta,dt*1.05);person.rotation.y=Math.atan2(delta.x,delta.z);}}});
       const speed=keys.ShiftLeft?5.2:3.2;
       const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-touchMoveY;
       const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+touchMoveX;
@@ -235,9 +242,11 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     animate();
     const resize=()=>{const w=mount.clientWidth,h=mount.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);};
     const observer=new ResizeObserver(resize);observer.observe(mount);
-    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact,placeProduct};
+    apiRef.current={exit:()=>document.exitPointerLock?.(),camera,interact,placeProduct,setHeldProduct};
+    setHeldProduct(heldItem);
     callbacksRef.current.onSceneReady?.(apiRef.current);
     return ()=>{
+      joy?.removeEventListener("pointerdown",joyDown);joy?.removeEventListener("pointermove",joyMove);joy?.removeEventListener("pointerup",joyUp);joy?.removeEventListener("pointercancel",joyUp);
       disposed=true;observer.disconnect();window.removeEventListener("keydown",onKeyDown);window.removeEventListener("keyup",onKeyUp);
       window.removeEventListener("mousemove",onMouseMove);document.removeEventListener("pointerlockchange",onLock);
       renderer.domElement.removeEventListener("click",onClick);
@@ -248,25 +257,25 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     };
   },[]);
 
+  useEffect(()=>{apiRef.current?.setHeldProduct?.(heldItem);},[heldItem]);
   useEffect(()=>{
-    const group=customerGroupRef.current;
-    if(!group)return;
-    while(group.children.length){
-      const child=group.children.pop();
-      child.traverse?.(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});
-    }
+    const group=customerGroupRef.current;if(!group)return;
     customers.forEach((customer,index)=>{
-      const person=new THREE.Group();
-      const palette=["#3e6476","#8b5546","#6e7651","#766184","#b07b45"];
-      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.24,0.72,12),new THREE.MeshStandardMaterial({color:palette[customer.id%palette.length],roughness:0.82}));
-      body.position.y=0.55; body.castShadow=true; person.add(body);
-      const head=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,12),new THREE.MeshStandardMaterial({color:"#d7ae8c",roughness:0.9}));
-      head.position.y=1.06; head.castShadow=true; person.add(head);
-      person.position.set(-3.6+(index%3)*1.15,0,-3.8+Math.floor(index/3)*1.1);
-      group.add(person);
+      let person=group.children.find(p=>p.userData.customerId===customer.id);
+      if(!person){
+        person=new THREE.Group();person.userData.customerId=customer.id;
+        const palette=["#3e6476","#8b5546","#6e7651","#766184","#b07b45","#b64b43"];
+        const body=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.24,0.72,12),new THREE.MeshStandardMaterial({color:palette[customer.id%palette.length],roughness:0.82}));body.position.y=0.55;body.castShadow=true;person.add(body);
+        const head=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,12),new THREE.MeshStandardMaterial({color:"#d7ae8c",roughness:0.9}));head.position.y=1.06;head.castShadow=true;person.add(head);
+        const bag=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.28,0.16),new THREE.MeshStandardMaterial({color:"#b8a17b"}));bag.position.set(0.3,0.42,0.05);person.add(bag);
+        person.position.set(0,0,6.3);group.add(person);
+      }
+      const target=customer.step==="entering"?new THREE.Vector3(0,0,4.6):customer.step==="browsing"?new THREE.Vector3(-2.4,0,-0.4):new THREE.Vector3(3.3,0,4.2);
+      person.userData.target=target;
     });
+    [...group.children].forEach(p=>{if(!customers.some(c=>c.id===p.userData.customerId)){group.remove(p);p.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});}});
   },[customers]);
-  return <div className="scene" ref={mountRef} />;
+  return <><div className="scene" ref={mountRef} /><div className="mobile-joystick" ref={joystickRef}><div className="joystick-knob"/></div></>;
 }
 
 export default function App(){
@@ -284,6 +293,10 @@ export default function App(){
   const [order,setOrder]=useState({});
   const [queue,setQueue]=useState([]);
   const [scanned,setScanned]=useState([]);
+  const [cashGiven,setCashGiven]=useState("5000");
+  const [bagOption,setBagOption]=useState(true);
+  const [lastDialogue,setLastDialogue]=useState("");
+  const [spawnClock,setSpawnClock]=useState(0);
   const [open,setOpen]=useState(false);
   const [sceneApi,setSceneApi]=useState(null);
   const [sales,setSales]=useState(0);
@@ -292,45 +305,21 @@ export default function App(){
 
   const spawnCustomer=useCallback(()=>{
     if(!open)return;
-    setCustomers(prev=>{
-      if(prev.length>=4)return prev;
-      const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];
-      const id=nextId.current++;
-      return [...prev,{id,itemId:item.id,step:"browsing",name:["민수","서연","지훈","지우","도윤"][Math.floor(Math.random()*5)]}];
-    });
+    setCustomers(prev=>{if(prev.length>=4)return prev;const item=ITEMS[Math.floor(Math.random()*ITEMS.length)];const id=nextId.current++;const isDifficult=Math.random()<0.28;return [...prev,{id,itemId:item.id,step:"entering",age:0,name:["민수","서연","지훈","지우","도윤","박사장"][Math.floor(Math.random()*6)],difficult:isDifficult,dialogue:isDifficult?["이거 1+1 아니에요? 아까 봤는데?","봉투 공짜죠? 당연히 줘야지.","현금영수증은요? 번호는 나중에 말할게요.","왜 이렇게 비싸요? 인터넷은 더 싼데."][Math.floor(Math.random()*4)]:"어서오세요~ 오늘도 바쁘네."}];});
   },[open]);
   useEffect(()=>{
     if(!open)return;
-    timerRef.current=setInterval(()=>{
-      spawnCustomer();
-      setCustomers(prev=>prev.map(c=>c.step==="browsing"?{...c,step:"checkout"}:c));
-    },8500);
+    let ticks=0;timerRef.current=setInterval(()=>{ticks++;setCustomers(prev=>prev.map(c=>({...c,age:(c.age||0)+1,step:c.step==="entering"&&c.age>=2?"browsing":c.step==="browsing"&&c.age>=9?"checkout":c.step})));if(ticks%12===1)spawnCustomer();},1000);
     return()=>clearInterval(timerRef.current);
   },[open,spawnCustomer]);
 
-  useEffect(()=>{
-    const ready=customers.filter(c=>c.step==="checkout");
-    if(!ready.length)return;
-    const purchased=ready.filter(c=>(stock[c.itemId]||0)>0);
-    const unavailable=ready.filter(c=>(stock[c.itemId]||0)<=0);
-    setCustomers(prev=>prev.map(c=>c.step==="checkout"?{...c,step:"waiting"}:c));
-    if(unavailable.length)setNotice("일부 손님은 재고가 없어 구매하지 못했습니다.");
-    if(purchased.length){
-      setStock(prev=>{
-        const next={...prev};
-        purchased.forEach(c=>{next[c.itemId]=Math.max(0,(next[c.itemId]||0)-1);});
-        return next;
-      });
-      setQueue(prev=>[...prev,...purchased.map(c=>({...ITEMS.find(i=>i.id===c.itemId),customer:c.name}))]);
-    }
-  },[customers,stock]);
+  const activeCustomer=customers.find(c=>c.step==="checkout");
+  const activeItem=activeCustomer?ITEMS.find(i=>i.id===activeCustomer.itemId):null;
+  const isScanned=!!(activeCustomer&&scanned.includes(activeCustomer.id));
+  const scanAtRegister=()=>{if(!activeCustomer){setNotice("아직 계산할 손님이 없습니다.");return;}if((stock[activeCustomer.itemId]||0)<=0){setNotice("재고가 없어서 손님이 항의하고 있습니다.");setLastDialogue("이거 없으면 어떡해요?!");return;}if(isScanned){setNotice("이미 바코드를 찍었습니다. 결제를 진행하세요.");return;}setScanned(v=>[...v,activeCustomer.id]);setCashGiven(String(Math.ceil(activeItem.price/5000)*5000));setNotice(activeItem.name+" 바코드 인식 완료! 현금을 받고 거스름돈을 계산하세요.");};
+  const payCustomer=()=>{if(!activeCustomer||!isScanned)return;const given=Number(cashGiven)||0;if(given<activeItem.price){setNotice("받은 현금이 부족합니다.");return;}const change=given-activeItem.price;setCash(c=>c+activeItem.price);setRevenue(r=>r+activeItem.price-activeItem.cost-(bagOption?100:0));setSales(s=>s+activeItem.price);setStock(s=>({...s,[activeItem.id]:Math.max(0,s[activeItem.id]-1)}));setCustomers(prev=>prev.filter(c=>c.id!==activeCustomer.id));setScanned(v=>v.filter(id=>id!==activeCustomer.id));setLastDialogue(activeCustomer.difficult?"흥, 다음엔 더 잘해요.":"감사합니다!");setNotice("결제 완료 · 거스름돈 "+money(change)+(bagOption?" · 봉투 포함":" · 봉투 없음"));setCashGiven("5000");};
 
-  const addToCart=(item)=>{
-    if(stock[item.id]<=0){setNotice(item.name+" 재고가 없습니다.");return;}
-    setStock(s=>({...s,[item.id]:s[item.id]-1}));
-    setQueue(q=>[...q,{...item,customer:"손님"}]);
-    setNotice(item.name+" 상품을 손님이 구매했습니다. 계산대에서 결제하세요.");
-  };
+  const addToCart=(item)=>{setNotice(item.name+" 상품을 집어 들었습니다. 계산대에서 바코드를 찍으세요.");};
   const startOpen=()=>{setOpen(true);setMode("store");setNotice("영업을 시작했습니다. 손님이 들어오고 있습니다.");};
   const closeDay=()=>{
     setOpen(false);
@@ -338,13 +327,7 @@ export default function App(){
     setNotice("영업 종료! 오늘 매출 "+money(sales)+" · 현재 보유 현금 "+money(cash)+".");
     setDay(d=>d+1);setSales(0);setRevenue(0);setCustomers([]);setMode("store");
   };
-  const checkout=()=>{
-    if(!queue.length){setNotice("계산할 상품이 없습니다.");return;}
-    const item=queue[0];
-    setCash(c=>c+item.price);setRevenue(r=>r+item.price-item.cost);setSales(s=>s+item.price);
-    setQueue(q=>q.slice(1));setCustomers(c=>c.filter(person=>person.name!==item.customer));
-    setNotice(item.name+" 결제 완료 · "+money(item.price));
-  };
+  const checkout=payCustomer;
   const placeOrder=()=>{
     const entries=Object.entries(order).filter(([,v])=>Number(v)>0);
     if(!entries.length){setNotice("발주할 상품 수량을 입력하세요.");return;}
@@ -366,18 +349,20 @@ export default function App(){
   return <div className="game-shell immersive">
     <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
     <main className="immersive-world">
-      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>setPosOpen(true)} onStockShelf={()=>{if(heldItem)sceneApi?.placeProduct?.(heldItem);restock();}} stock={stock} customers={customers} onSceneReady={setSceneApi}/>
+      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onStockShelf={()=>{if(heldItem){sceneApi?.placeProduct?.(heldItem);restock();}else setNotice("먼저 창고에서 상품을 손에 들어야 합니다.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
       <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
-      <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 드래그 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>상호작용</button></div>
+      <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
-      <div className="hud-customers">방문 손님 {customers.length}명 · 계산 대기 {queue.length}건</div>
+      <div className="hud-customers">방문 손님 {customers.length}명 · 계산 대기 {customers.filter(c=>c.step==="checkout").length}명</div>
+      {activeCustomer&&<div className="customer-bubble"><b>{activeCustomer.name}{activeCustomer.difficult?" · 진상 손님":""}</b><span>{activeCustomer.dialogue}</span><small>{activeItem?.name} · {activeItem?money(activeItem.price):""}</small></div>}
+      {activeCustomer&&<div className="checkout-desk"><div className="checkout-desk-title">계산대 · 바코드 리더기</div>{!isScanned?<><p>{activeCustomer.name}: "이거 계산해주세요."</p><button className="primary" onClick={scanAtRegister}>▤ 바코드 찍기</button></>:<><p>{activeItem?.name} · {money(activeItem?.price||0)} {bagOption?"· 봉투 100원":""}</p><label className="bag-option"><input type="checkbox" checked={bagOption} onChange={e=>setBagOption(e.target.checked)}/> 봉투 구매 (100원)</label><label className="cash-input-label">받은 현금<input inputMode="numeric" type="number" value={cashGiven} onChange={e=>setCashGiven(e.target.value)}/></label><div className="change-line">거스름돈 <b>{money(Math.max(0,(Number(cashGiven)||0)-(activeItem?.price||0)))}</b></div><button className="primary" onClick={payCustomer}>현금 받고 결제 완료</button></>}</div>}
       {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>매장을 준비하세요.</h1><p>포스기에서 상품을 발주하고 창고에서 꺼내 직접 진열하세요.</p><button className="primary large" onClick={()=>setPosOpen(true)}>포스기 열기 <span>→</span></button><button className="secondary start-open" onClick={startOpen}>영업 시작</button></div></div>}
     </main>
     {posOpen&&<div className="pos-backdrop" onClick={e=>{if(e.target===e.currentTarget)setPosOpen(false);}}><section className="pos-window">
       <header className="pos-header"><div><small>MINI MART · POS SYSTEM</small><h2>매장 관리 시스템</h2></div><button className="pos-close" onClick={()=>setPosOpen(false)}>×</button></header>
-      <div className="pos-tabs"><button className={mode==="store"?"active":""} onClick={()=>setMode("store")}>계산</button><button className={mode==="inventory"?"active":""} onClick={()=>setMode("inventory")}>창고</button><button className={mode==="order"?"active":""} onClick={()=>setMode("order")}>발주</button></div>
+      <div className="pos-tabs"><button className={mode==="store"?"active":""} onClick={()=>setMode("store")}>매출</button><button className={mode==="inventory"?"active":""} onClick={()=>setMode("inventory")}>창고</button><button className={mode==="order"?"active":""} onClick={()=>setMode("order")}>발주</button></div>
       <div className="pos-content">
-        {mode==="store"&&<><div className="pos-summary"><div><small>보유 현금</small><b>{money(cash)}</b></div><div><small>오늘 매출</small><b>{money(sales)}</b></div><div><small>오늘 이익</small><b>{money(revenue)}</b></div></div><h3>계산 대기 상품 <span>{queue.length}건</span></h3>{queue.length?queue.map((q,i)=><div className="pos-row" key={i}><span className="product-dot" style={{background:q.color}}/><b>{q.name}</b><small>{q.customer||"손님"}</small><strong>{money(q.price)}</strong>{i===0&&<button className="primary" onClick={checkout}>결제</button>}</div>):<div className="pos-empty">계산할 상품이 없습니다.</div>}<div className="pos-actions"><button className="secondary" onClick={()=>{setOpen(v=>!v);setNotice(open?"영업을 일시 중지했습니다.":"영업을 재개했습니다.");}}>{open?"영업 일시 중지":"영업 재개"}</button><button className="secondary" onClick={closeDay}>영업 마감</button></div></>}
+        {mode==="store"&&<><div className="pos-summary"><div><small>보유 현금</small><b>{money(cash)}</b></div><div><small>오늘 매출</small><b>{money(sales)}</b></div><div><small>오늘 이익</small><b>{money(revenue)}</b></div></div><h3>영업 현황 <span>{customers.length}명 방문</span></h3><div className="pos-empty">손님 계산은 매장 계산대에서 직접 진행하세요. 상품을 스캐너에 찍고 현금을 받아야 매출로 기록됩니다.</div><div className="pos-actions"><button className="secondary" onClick={()=>{setOpen(v=>!v);setNotice(open?"영업을 일시 중지했습니다.":"영업을 재개했습니다.");}}>{open?"영업 일시 중지":"영업 재개"}</button><button className="secondary" onClick={closeDay}>영업 마감</button></div></>}
         {mode==="inventory"&&<><p className="pos-description">창고에서 상품을 꺼낸 뒤 진열대 앞에서 상호작용하세요. 매장에 직접 진열해야 손님이 구매할 수 있습니다.</p>{ITEMS.map(i=><div className="pos-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><b>{i.name}</b><small>창고 {backroom[i.id]} · 진열 {stock[i.id]}</small><button className="small-button" disabled={backroom[i.id]<=0||!!heldItem} onClick={()=>{setHeldItem(i);setPosOpen(false);setNotice(i.name+" 상품을 들었습니다. 진열대로 이동하세요.");}}>꺼내기</button></div>)}</>}
         {mode==="order"&&<><p className="pos-description">발주한 상품은 창고로 입고됩니다. 진열은 매장에서 직접 해야 합니다.</p>{ITEMS.map(i=><div className="pos-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><b>{i.name}</b><small>{money(i.cost)}</small><input type="number" min="0" max="99" value={order[i.id]||""} placeholder="0" onChange={e=>setOrder(o=>({...o,[i.id]:e.target.value}))}/></div>)}<div className="order-total"><span>발주 금액</span><b>{money(orderTotal)}</b></div><button className="primary full" onClick={placeOrder}>발주 및 창고 입고</button></>}
       </div><footer className="pos-footer"><span>창고 {Object.values(backroom).reduce((a,b)=>a+b,0)}개</span><span>진열 {totalStock}개</span><button className="primary" onClick={()=>setPosOpen(false)}>매장으로 돌아가기</button></footer>
