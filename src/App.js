@@ -38,6 +38,7 @@ function makeProduct(item, x, y, z, index) {
 function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady }) {
   const mountRef = useRef(null);
   const apiRef = useRef(null);
+  const customerGroupRef = useRef(null);
   const callbacksRef = useRef({onSelect,onNearCounter,onSceneReady});
   callbacksRef.current = {onSelect,onNearCounter,onSceneReady};
 
@@ -149,6 +150,7 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
     const mat=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.035,1.1),new THREE.MeshStandardMaterial({color:"#354b43",roughness:1}));
     mat.position.set(0,0.02,5.6); scene.add(mat);
 
+    const customerGroup=new THREE.Group(); scene.add(customerGroup); customerGroupRef.current=customerGroup;
     const raycaster=new THREE.Raycaster();
     const pointer=new THREE.Vector2(0,0);
     const keys={};
@@ -200,8 +202,23 @@ function StoreScene({ onSelect, onNearCounter, stock, customers, onSceneReady })
   },[]);
 
   useEffect(()=>{
-    // Inventory changes are reflected by a subtle HUD refresh; geometry stays stable for performance.
-  },[stock,customers]);
+    const group=customerGroupRef.current;
+    if(!group)return;
+    while(group.children.length){
+      const child=group.children.pop();
+      child.traverse?.(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose();});
+    }
+    customers.forEach((customer,index)=>{
+      const person=new THREE.Group();
+      const palette=["#3e6476","#8b5546","#6e7651","#766184","#b07b45"];
+      const body=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.24,0.72,12),new THREE.MeshStandardMaterial({color:palette[customer.id%palette.length],roughness:0.82}));
+      body.position.y=0.55; body.castShadow=true; person.add(body);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,12),new THREE.MeshStandardMaterial({color:"#d7ae8c",roughness:0.9}));
+      head.position.y=1.06; head.castShadow=true; person.add(head);
+      person.position.set(-3.6+(index%3)*1.15,0,-3.8+Math.floor(index/3)*1.1);
+      group.add(person);
+    });
+  },[customers]);
   return <div className="scene" ref={mountRef} />;
 }
 
@@ -237,10 +254,25 @@ export default function App(){
     if(!open)return;
     timerRef.current=setInterval(()=>{
       spawnCustomer();
-      setCustomers(prev=>prev.map(c=>c.step==="browsing"?{...c,step:"checkout"}:c.step==="checkout"?{...c,step:"waiting"}:c));
+      setCustomers(prev=>prev.map(c=>c.step==="browsing"?{...c,step:"checkout"}:c));
     },8500);
     return()=>clearInterval(timerRef.current);
   },[open,spawnCustomer]);
+
+  useEffect(()=>{
+    const ready=customers.filter(c=>c.step==="checkout");
+    if(!ready.length)return;
+    setCustomers(prev=>prev.map(c=>c.step==="checkout"?{...c,step:"waiting"}:c));
+    ready.forEach(customer=>{
+      const item=ITEMS.find(i=>i.id===customer.itemId);
+      if(!item)return;
+      setStock(prev=>{
+        if((prev[item.id]||0)<=0){setNotice(item.name+" 재고가 없어 손님이 구매하지 못했습니다.");return prev;}
+        return {...prev,[item.id]:prev[item.id]-1};
+      });
+      setQueue(prev=>[...prev,{...item,customer:customer.name}]);
+    });
+  },[customers]);
 
   const addToCart=(item)=>{
     if(stock[item.id]<=0){setNotice(item.name+" 재고가 없습니다.");return;}
