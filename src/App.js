@@ -296,6 +296,7 @@ export default function App(){
   const [scanned,setScanned]=useState([]);
   const [cashGiven,setCashGiven]=useState("5000");
   const [bagOption,setBagOption]=useState(true);
+  const [counterAccess,setCounterAccess]=useState(false);
   const [lastDialogue,setLastDialogue]=useState("");
   const [spawnClock,setSpawnClock]=useState(0);
   const [open,setOpen]=useState(false);
@@ -320,7 +321,7 @@ export default function App(){
   const talkingItem=talkingCustomer?ITEMS.find(i=>i.id===talkingCustomer.itemId):null;
   const isScanned=!!(activeCustomer&&scanned.includes(activeCustomer.id));
   const scanAtRegister=()=>{if(!activeCustomer){setNotice("아직 계산할 손님이 없습니다.");return;}if((stock[activeCustomer.itemId]||0)<=0){setNotice("재고가 없어서 손님이 항의하고 있습니다.");setLastDialogue("이거 없으면 어떡해요?!");return;}if(isScanned){setNotice("이미 바코드를 찍었습니다. 결제를 진행하세요.");return;}setScanned(v=>[...v,activeCustomer.id]);setCashGiven(String(Math.ceil(activeItem.price/5000)*5000));setNotice(activeItem.name+" 바코드 인식 완료! 현금을 받고 거스름돈을 계산하세요.");};
-  const payCustomer=()=>{if(!activeCustomer||!isScanned)return;const total=activeItem.price+(bagOption?100:0);const given=Number(cashGiven)||0;if(given<total){setNotice("받은 현금이 부족합니다.");return;}const change=given-total;setCash(c=>c+total);setRevenue(r=>r+total-activeItem.cost-(bagOption?35:0));setSales(s=>s+total);setStock(s=>({...s,[activeItem.id]:Math.max(0,s[activeItem.id]-1)}));setCustomers(prev=>prev.filter(c=>c.id!==activeCustomer.id));setScanned(v=>v.filter(id=>id!==activeCustomer.id));setLastDialogue(activeCustomer.difficult?"흥, 다음엔 더 잘해요.":"감사합니다!");setNotice("결제 완료 · 거스름돈 "+money(change)+(bagOption?" · 봉투 포함":" · 봉투 없음"));setCashGiven("5000");};
+  const payCustomer=()=>{if(!activeCustomer||!isScanned)return;const total=activeItem.price+(bagOption?100:0);const given=Number(cashGiven)||0;if(given<total){setNotice("받은 현금이 부족합니다.");return;}const change=given-total;setCash(c=>c+total);setRevenue(r=>r+total-activeItem.cost-(bagOption?35:0));setSales(s=>s+total);setStock(s=>({...s,[activeItem.id]:Math.max(0,s[activeItem.id]-1)}));setCustomers(prev=>prev.filter(c=>c.id!==activeCustomer.id));setScanned(v=>v.filter(id=>id!==activeCustomer.id));setCounterAccess(false);setLastDialogue(activeCustomer.difficult?"흥, 다음엔 더 잘해요.":"감사합니다!");setNotice("결제 완료 · 거스름돈 "+money(change)+(bagOption?" · 봉투 포함":" · 봉투 없음"));setCashGiven("5000");};
 
   const addToCart=(item)=>{setNotice(item.name+" 상품을 집어 들었습니다. 계산대에서 바코드를 찍으세요.");};
   const startOpen=()=>{setOpen(true);setMode("store");setNotice("영업을 시작했습니다. 손님이 들어오고 있습니다.");};
@@ -328,7 +329,7 @@ export default function App(){
     setOpen(false);
     const profit=revenue;
     setNotice("영업 종료! 오늘 매출 "+money(sales)+" · 현재 보유 현금 "+money(cash)+".");
-    setDay(d=>d+1);setSales(0);setRevenue(0);setCustomers([]);setMode("store");
+    setDay(d=>d+1);setSales(0);setRevenue(0);setCustomers([]);setCounterAccess(false);setMode("store");
   };
   const checkout=payCustomer;
   const placeOrder=()=>{
@@ -352,13 +353,13 @@ export default function App(){
   return <div className="game-shell immersive">
     <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
     <main className="immersive-world">
-      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onStockShelf={()=>{if(heldItem){if(sceneApi?.placeProduct?.(heldItem)!==false)restock();else setNotice("해당 상품 진열 칸이 가득 찼습니다.");}else setNotice("먼저 창고에서 상품을 손에 들어야 합니다.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
+      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>{setCounterAccess(true);if(activeCustomer)scanAtRegister();else setPosOpen(true);}} onStockShelf={()=>{if(heldItem){if(sceneApi?.placeProduct?.(heldItem)!==false)restock();else setNotice("해당 상품 진열 칸이 가득 찼습니다.");}else setNotice("먼저 창고에서 상품을 손에 들어야 합니다.");}} stock={stock} customers={customers} heldItem={heldItem} onSceneReady={setSceneApi}/>
       <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
       <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
       <div className="hud-customers">방문 손님 {customers.length}명 · 계산 대기 {customers.filter(c=>c.step==="checkout").length}명</div>
       {talkingCustomer&&<div className="customer-bubble"><b>{talkingCustomer.name}{talkingCustomer.difficult?" · 진상 손님":""}</b><span>{talkingCustomer.dialogue}</span><small>{talkingItem?.name} · {talkingItem?money(talkingItem.price):""}</small></div>}
-      {activeCustomer&&<div className="checkout-desk"><div className="checkout-desk-title">계산대 · 바코드 리더기</div>{!isScanned?<><p>{activeCustomer.name}: "이거 계산해주세요."</p><button className="primary" onClick={scanAtRegister}>▤ 바코드 찍기</button></>:<><p>{activeItem?.name} · {money(activeItem?.price||0)} {bagOption?"· 봉투 100원":""}</p><label className="bag-option"><input type="checkbox" checked={bagOption} onChange={e=>setBagOption(e.target.checked)}/> 봉투 구매 (100원)</label><label className="cash-input-label">받은 현금<input inputMode="numeric" type="number" value={cashGiven} onChange={e=>setCashGiven(e.target.value)}/></label><div className="change-line">거스름돈 <b>{money(Math.max(0,(Number(cashGiven)||0)-(activeItem?.price||0)-(bagOption?100:0)))}</b></div><button className="primary" onClick={payCustomer}>현금 받고 결제 완료</button></>}</div>}
+      {activeCustomer&&counterAccess&&<div className="checkout-desk"><div className="checkout-desk-title">계산대 · 바코드 리더기</div>{!isScanned?<><p>{activeCustomer.name}: "이거 계산해주세요."</p><button className="primary" onClick={scanAtRegister}>▤ 바코드 찍기</button></>:<><p>{activeItem?.name} · {money(activeItem?.price||0)} {bagOption?"· 봉투 100원":""}</p><label className="bag-option"><input type="checkbox" checked={bagOption} onChange={e=>setBagOption(e.target.checked)}/> 봉투 구매 (100원)</label><label className="cash-input-label">받은 현금<input inputMode="numeric" type="number" value={cashGiven} onChange={e=>setCashGiven(e.target.value)}/></label><div className="change-line">거스름돈 <b>{money(Math.max(0,(Number(cashGiven)||0)-(activeItem?.price||0)-(bagOption?100:0)))}</b></div><button className="primary" onClick={payCustomer}>현금 받고 결제 완료</button></>}</div>}
       {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>매장을 준비하세요.</h1><p>포스기에서 상품을 발주하고 창고에서 꺼내 직접 진열하세요.</p><button className="primary large" onClick={()=>setPosOpen(true)}>포스기 열기 <span>→</span></button><button className="secondary start-open" onClick={startOpen}>영업 시작</button></div></div>}
     </main>
     {posOpen&&<div className="pos-backdrop" onClick={e=>{if(e.target===e.currentTarget)setPosOpen(false);}}><section className="pos-window">
