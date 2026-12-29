@@ -352,41 +352,28 @@ export default function App(){
     setNotice(heldItem.name+" 상품을 진열대에 진열했습니다.");setHeldItem(null);
   };
   const totalStock=Object.values(stock).reduce((a,b)=>a+b,0);
-  return <div className="game-shell">
-    <header className="topbar">
-      <div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>CONVENIENCE STORE SIMULATOR</small></div></div>
-      <div className="top-stats"><div><small>DAY</small><b>{String(day).padStart(2,"0")}</b></div><div><small>보유 현금</small><b>{money(cash)}</b></div><div><small>오늘 매출</small><b>{money(sales)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
-    </header>
-    <main className="layout">
-      <section className="game-view">
-        <StoreScene onSelect={setSelected} onNearCounter={()=>setNotice("계산대 근처입니다. 오른쪽 패널에서 결제를 진행하세요.")} stock={stock} customers={customers} onSceneReady={setSceneApi}/>
-        <div className="view-top"><span className="location-tag">● 매장 내부 / 1층</span><span className="time-tag">{open?"OPEN 24H":"CLOSED"}</span></div>
-        <div className="crosshair">+</div>
-        <div className="view-bottom"><span>WASD 이동</span><span>마우스 시점</span><span>클릭 / E 상호작용</span><span>SHIFT 달리기</span></div>
-        <div className="mobile-controls"><span>왼쪽 화면을 드래그해 이동</span><span>오른쪽 화면을 드래그해 시점 회전</span><button type="button" onClick={()=>sceneApi?.interact()}>상호작용</button></div>
-        {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>오늘의 영업을<br/>준비하세요.</h1><p>상품을 진열하고 계산대를 확인한 뒤 영업을 시작하세요.</p><button className="primary large" onClick={startOpen}>영업 시작하기 <span>→</span></button></div></div>}
-      </section>
-      <aside className="control-panel">
-        <div className="panel-tabs">
-          <button className={mode==="store"?"active":""} onClick={()=>setMode("store")}>매장</button>
-          <button className={mode==="inventory"?"active":""} onClick={()=>setMode("inventory")}>재고</button>
-          <button className={mode==="order"?"active":""} onClick={()=>setMode("order")}>발주</button>
-        </div>
-        <div className="notice"><span>안내</span>{notice}</div>
-        {mode==="store"&&<>
-          <div className="panel-heading"><div><small>STORE FLOOR</small><h2>매장 현황</h2></div><span className="live-dot">{open?"LIVE":"READY"}</span></div>
-          <div className="metric-grid"><div><small>진열 재고</small><b>{totalStock}<em>개</em></b></div><div><small>대기 손님</small><b>{queue.length}<em>명</em></b></div></div>
-          <div className="section-title">계산대 <span>{queue.length}건 대기</span></div>
-          {queue.length? <div className="checkout-card"><div className="product-thumb" style={{background:queue[0].color}}>{queue[0].name.slice(0,1)}</div><div className="checkout-info"><b>{queue[0].name}</b><small>일반 결제 · 손님</small><strong>{money(queue[0].price)}</strong></div><button className="primary" onClick={checkout}>결제</button></div>:<div className="empty-state">계산 대기 중인 상품이 없습니다.</div>}
-          <div className="section-title">방문 손님 <span>{customers.length}명 매장 내</span></div>
-          <div className="customer-list">{customers.length?customers.map(c=><div className="customer" key={c.id}><span className="avatar">{c.name[0]}</span><div><b>{c.name}</b><small>{ITEMS.find(i=>i.id===c.itemId)?.name} 찾는 중</small></div><span className="customer-state">{c.step==="browsing"?"쇼핑 중":"계산 대기"}</span></div>):<div className="empty-state">아직 방문한 손님이 없습니다.</div>}</div>
-          <div className="panel-footer"><button className="secondary" onClick={()=>setOpen(v=>!v)}>{open?"영업 일시 중지":"영업 재개"}</button><button className="text-button" onClick={closeDay}>영업 마감</button></div>
-        </>}
-        {mode==="inventory"&&<><div className="panel-heading"><div><small>INVENTORY</small><h2>재고 관리</h2></div></div><div className="inventory-list">{ITEMS.map(i=><div className="inventory-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><div className="inventory-name"><b>{i.name}</b><small>판매가 {money(i.price)}</small></div><div className="stock-count"><b>{stock[i.id]}</b><small>진열 / {backroom[i.id]} 창고</small></div><button className="small-button" disabled={backroom[i.id]<=0} onClick={()=>restock(i)}>진열 +1</button></div>)}</div><p className="hint">창고 상품을 매장 진열대로 옮겨 손님이 구매할 수 있도록 하세요.</p></>}
-        {mode==="order"&&<><div className="panel-heading"><div><small>SUPPLY ORDER</small><h2>상품 발주</h2></div></div><div className="order-list">{ITEMS.map(i=><div className="order-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><div className="inventory-name"><b>{i.name}</b><small>매입가 {money(i.cost)}</small></div><input type="number" min="0" max="99" value={order[i.id]||""} placeholder="0" onChange={e=>setOrder(o=>({...o,[i.id]:e.target.value}))}/></div>)}</div><div className="order-total"><span>발주 금액</span><b>{money(Object.entries(order).reduce((s,[id,n])=>s+(ITEMS.find(i=>i.id===id)?.cost||0)*(Number(n)||0),0))}</b></div><button className="primary full" onClick={placeOrder}>발주 및 입고</button><p className="hint">발주한 상품은 창고 재고로 입고됩니다. 재고 관리 탭에서 매장에 진열하세요.</p></>}
-        {selected&&<div className="selected-item"><button className="close" onClick={()=>setSelected(null)}>×</button><div className="selected-swatch" style={{background:selected.color}}/><div><small>선택한 상품</small><b>{selected.name}</b><span>{money(selected.price)}</span></div></div>}
-        <div className="footer-note">MINI MART <span>EARLY ACCESS 0.1</span></div>
-      </aside>
+  const totalStock=Object.values(stock).reduce((a,b)=>a+b,0);
+  const orderTotal=Object.entries(order).reduce((s,[id,n])=>s+(ITEMS.find(i=>i.id===id)?.cost||0)*(Number(n)||0),0);
+  return <div className="game-shell immersive">
+    <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
+    <main className="immersive-world">
+      <StoreScene onSelect={item=>setSelected(item)} onNearCounter={()=>setPosOpen(true)} onStockShelf={restock} stock={stock} customers={customers} onSceneReady={setSceneApi}/>
+      <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
+      <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 드래그 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>상호작용</button></div>
+      {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
+      <div className="hud-customers">방문 손님 {customers.length}명 · 계산 대기 {queue.length}건</div>
+      {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>매장을 준비하세요.</h1><p>포스기에서 상품을 발주하고 창고에서 꺼내 직접 진열하세요.</p><button className="primary large" onClick={()=>setPosOpen(true)}>포스기 열기 <span>→</span></button><button className="secondary start-open" onClick={startOpen}>영업 시작</button></div></div>}
     </main>
+    {posOpen&&<div className="pos-backdrop" onClick={e=>{if(e.target===e.currentTarget)setPosOpen(false);}}><section className="pos-window">
+      <header className="pos-header"><div><small>MINI MART · POS SYSTEM</small><h2>매장 관리 시스템</h2></div><button className="pos-close" onClick={()=>setPosOpen(false)}>×</button></header>
+      <div className="pos-tabs"><button className={mode==="store"?"active":""} onClick={()=>setMode("store")}>계산</button><button className={mode==="inventory"?"active":""} onClick={()=>setMode("inventory")}>창고</button><button className={mode==="order"?"active":""} onClick={()=>setMode("order")}>발주</button></div>
+      <div className="pos-content">
+        {mode==="store"&&<><div className="pos-summary"><div><small>보유 현금</small><b>{money(cash)}</b></div><div><small>오늘 매출</small><b>{money(sales)}</b></div><div><small>오늘 이익</small><b>{money(revenue)}</b></div></div><h3>계산 대기 상품 <span>{queue.length}건</span></h3>{queue.length?queue.map((q,i)=><div className="pos-row" key={i}><span className="product-dot" style={{background:q.color}}/><b>{q.name}</b><small>{q.customer||"손님"}</small><strong>{money(q.price)}</strong>{i===0&&<button className="primary" onClick={checkout}>결제</button>}</div>):<div className="pos-empty">계산할 상품이 없습니다.</div>}<div className="pos-actions"><button className="secondary" onClick={()=>{setOpen(v=>!v);setNotice(open?"영업을 일시 중지했습니다.":"영업을 재개했습니다.");}}>{open?"영업 일시 중지":"영업 재개"}</button><button className="secondary" onClick={closeDay}>영업 마감</button></div></>}
+        {mode==="inventory"&&<><p className="pos-description">창고에서 상품을 꺼낸 뒤 진열대 앞에서 상호작용하세요. 매장에 직접 진열해야 손님이 구매할 수 있습니다.</p>{ITEMS.map(i=><div className="pos-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><b>{i.name}</b><small>창고 {backroom[i.id]} · 진열 {stock[i.id]}</small><button className="small-button" disabled={backroom[i.id]<=0||!!heldItem} onClick={()=>{setHeldItem(i);setPosOpen(false);setNotice(i.name+" 상품을 들었습니다. 진열대로 이동하세요.");}}>꺼내기</button></div>)}</>}
+        {mode==="order"&&<><p className="pos-description">발주한 상품은 창고로 입고됩니다. 진열은 매장에서 직접 해야 합니다.</p>{ITEMS.map(i=><div className="pos-row" key={i.id}><span className="product-dot" style={{background:i.color}}/><b>{i.name}</b><small>{money(i.cost)}</small><input type="number" min="0" max="99" value={order[i.id]||""} placeholder="0" onChange={e=>setOrder(o=>({...o,[i.id]:e.target.value}))}/></div>)}<div className="order-total"><span>발주 금액</span><b>{money(orderTotal)}</b></div><button className="primary full" onClick={placeOrder}>발주 및 창고 입고</button></>}
+      </div><footer className="pos-footer"><span>창고 {Object.values(backroom).reduce((a,b)=>a+b,0)}개</span><span>진열 {totalStock}개</span><button className="primary" onClick={()=>setPosOpen(false)}>매장으로 돌아가기</button></footer>
+    </section></div>}
+    {selected&&!posOpen&&<div className="item-inspect"><div className="selected-swatch" style={{background:selected.color}}/><div><small>바라보는 상품</small><b>{selected.name}</b><span>{money(selected.price)}</span></div><button className="pos-close" onClick={()=>setSelected(null)}>×</button></div>}
+    <div className="notice-toast">{notice}</div>
   </div>;
 }
