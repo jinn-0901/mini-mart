@@ -361,7 +361,6 @@ export default function App(){
     setNotice(heldItem.name+" 상품을 진열대에 진열했습니다.");setHeldItem(null);
   };
   const totalStock=Object.values(stock).reduce((a,b)=>a+b,0);
-  const totalStock=Object.values(stock).reduce((a,b)=>a+b,0);
   const orderTotal=Object.entries(order).reduce((s,[id,n])=>s+(ITEMS.find(i=>i.id===id)?.cost||0)*(Number(n)||0),0);
   return <div className="game-shell immersive">
     <div className="immersive-hud"><div className="brand"><span className="brand-mark">M</span><div><strong>MINI MART</strong><small>DAY {String(day).padStart(2,"0")}</small></div></div><div className="hud-money"><small>보유 현금</small><b>{money(cash)}</b></div><div className={open?"status live":"status"}><i/>{open?"영업 중":"영업 준비"}</div></div>
