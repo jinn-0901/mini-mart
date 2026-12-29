@@ -149,6 +149,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, h
     screen.position.set(3.65,1.28,2.95); scene.add(screen);
     const monitorStand=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.16,0.09),new THREE.MeshStandardMaterial({color:"#242b29",metalness:0.35}));monitorStand.position.set(3.65,1.12,2.96);scene.add(monitorStand);
     const scanner=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.07,0.24),new THREE.MeshStandardMaterial({color:"#171d1c",roughness:0.35}));scanner.position.set(4.08,1.16,3.28);scene.add(scanner);
+    const scannerTarget=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.46,0.62),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));scannerTarget.position.set(4.08,1.34,3.28);scene.add(scannerTarget);
     const scanGlass=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.008,0.14),new THREE.MeshBasicMaterial({color:"#e85e55",emissive:"#e85e55"}));scanGlass.position.set(4.08,1.2,3.28);scene.add(scanGlass);
     const cardTerminal=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.12,0.2),new THREE.MeshStandardMaterial({color:"#303b3a",metalness:0.3}));cardTerminal.position.set(4.65,1.17,3.05);scene.add(cardTerminal);
     const terminalScreen=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.012,0.1),new THREE.MeshBasicMaterial({color:"#6aa7a0"}));terminalScreen.position.set(4.65,1.235,3.05);scene.add(terminalScreen);
@@ -177,9 +178,9 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, h
     const handGroup=new THREE.Group();handGroup.position.set(0.42,-0.38,-0.72);handGroup.rotation.set(-0.18,0.25,0.1);camera.add(handGroup);
     const setHeldProduct=item=>{while(handGroup.children.length){const o=handGroup.children.pop();o.traverse?.(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}if(item){const obj=makeProduct(item,0,0,0,0);obj.scale.setScalar(0.82);obj.rotation.y=-0.25;handGroup.add(obj);}};
     const joy=joystickRef.current;let joyPointer=null;
-    const joyDown=e=>{e.preventDefault();joyPointer=e.pointerId;joy.setPointerCapture?.(e.pointerId);joyMove(e);};
-    const joyMove=e=>{if(joyPointer!==e.pointerId)return;const r=joy.getBoundingClientRect();const dx=(e.clientX-(r.left+r.width/2))/(r.width*0.34);const dy=(e.clientY-(r.top+r.height/2))/(r.height*0.34);touchMoveX=THREE.MathUtils.clamp(dx,-1,1);touchMoveY=THREE.MathUtils.clamp(dy,-1,1);const knob=joy.querySelector(".joystick-knob");if(knob)knob.style.transform=`translate(${touchMoveX*25}px, ${touchMoveY*25}px)`;};
-    const joyUp=e=>{if(joyPointer!==e.pointerId)return;joyPointer=null;touchMoveX=0;touchMoveY=0;const knob=joy.querySelector(".joystick-knob");if(knob)knob.style.transform="translate(0,0)";};
+    const joyDown=e=>{e.preventDefault();e.stopPropagation();joyPointer=e.pointerId;joy.setPointerCapture?.(e.pointerId);joyMove(e);};
+    const joyMove=e=>{if(joyPointer!==e.pointerId)return;e.preventDefault();const r=joy.getBoundingClientRect();const dx=(e.clientX-(r.left+r.width/2))/(r.width*0.34);const dy=(e.clientY-(r.top+r.height/2))/(r.height*0.34);touchMoveX=THREE.MathUtils.clamp(dx,-1,1);touchMoveY=THREE.MathUtils.clamp(dy,-1,1);const knob=joy.querySelector(".joystick-knob");if(knob)knob.style.transform=`translate(${touchMoveX*31}px, ${touchMoveY*31}px)`;};
+    const joyUp=e=>{if(joyPointer!==e.pointerId)return;e.preventDefault();joyPointer=null;touchMoveX=0;touchMoveY=0;const knob=joy.querySelector(".joystick-knob");if(knob)knob.style.transform="translate(0,0)";};
     joy?.addEventListener("pointerdown",joyDown);joy?.addEventListener("pointermove",joyMove);joy?.addEventListener("pointerup",joyUp);joy?.addEventListener("pointercancel",joyUp);
     const onKeyDown=e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();if(e.code==="KeyE")interact();};
     const onKeyUp=e=>{keys[e.code]=false;};
@@ -210,10 +211,10 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, h
       raycaster.setFromCamera(pointer,camera);
       const shelfHit=raycaster.intersectObjects(shelfTargets,false)[0];
       const productHit=raycaster.intersectObjects(productMeshes,false)[0];
+      const scannerHit=raycaster.intersectObject(scannerTarget,false)[0];
       if(shelfHit&&shelfHit.distance<3.5)callbacksRef.current.onStockShelf?.();
       else if(productHit&&productHit.distance<3.5){const id=productHit.object.userData.itemId;const item=ITEMS.find(x=>x.id===id);if(item)callbacksRef.current.onSelect?.(item);}
-      const pos=camera.position;
-      if(Math.hypot(pos.x-3.65,pos.z-3.1)<2.5)callbacksRef.current.onNearCounter?.();
+      else if(scannerHit&&scannerHit.distance<3.5)callbacksRef.current.onNearCounter?.();
     }
     const onLock=()=>{locked=document.pointerLockElement===renderer.domElement;};
     window.addEventListener("keydown",onKeyDown);window.addEventListener("keyup",onKeyUp);
@@ -302,6 +303,8 @@ export default function App(){
   const [open,setOpen]=useState(false);
   const [sceneApi,setSceneApi]=useState(null);
   const [sales,setSales]=useState(0);
+  const [reputation,setReputation]=useState(75);
+  const [combo,setCombo]=useState(0);
   const timerRef=useRef(null);
   const nextId=useRef(1);
 
@@ -311,7 +314,7 @@ export default function App(){
   },[open]);
   useEffect(()=>{
     if(!open)return;
-    let ticks=0;timerRef.current=setInterval(()=>{ticks++;setCustomers(prev=>prev.map(c=>({...c,age:(c.age||0)+1,step:c.step==="entering"&&c.age>=2?"browsing":c.step==="browsing"&&c.age>=9?"checkout":c.step})));if(ticks%12===1)spawnCustomer();},1000);
+    let ticks=0;timerRef.current=setInterval(()=>{ticks++;setCustomers(prev=>{const next=[];let abandoned=0;prev.forEach(c=>{const age=(c.age||0)+1;const step=c.step==="entering"&&age>=2?"browsing":c.step==="browsing"&&age>=9?"checkout":c.step;if(step==="checkout"&&age>=28){abandoned++;return;}next.push({...c,age,step});});if(abandoned){setReputation(v=>Math.max(0,v-abandoned*5));setNotice("손님이 기다리다 화나서 나갔습니다! 평판 -"+(abandoned*5));setCombo(0);}return next;});if(ticks%12===1)spawnCustomer();},1000);
     return()=>clearInterval(timerRef.current);
   },[open,spawnCustomer]);
 
@@ -321,7 +324,7 @@ export default function App(){
   const talkingItem=talkingCustomer?ITEMS.find(i=>i.id===talkingCustomer.itemId):null;
   const isScanned=!!(activeCustomer&&scanned.includes(activeCustomer.id));
   const scanAtRegister=()=>{if(!activeCustomer){setNotice("아직 계산할 손님이 없습니다.");return;}if((stock[activeCustomer.itemId]||0)<=0){setNotice("재고가 없어서 손님이 항의하고 있습니다.");setLastDialogue("이거 없으면 어떡해요?!");return;}if(isScanned){setNotice("이미 바코드를 찍었습니다. 결제를 진행하세요.");return;}setScanned(v=>[...v,activeCustomer.id]);setCashGiven(String(Math.ceil(activeItem.price/5000)*5000));setNotice(activeItem.name+" 바코드 인식 완료! 현금을 받고 거스름돈을 계산하세요.");};
-  const payCustomer=()=>{if(!activeCustomer||!isScanned)return;const total=activeItem.price+(bagOption?100:0);const given=Number(cashGiven)||0;if(given<total){setNotice("받은 현금이 부족합니다.");return;}const change=given-total;setCash(c=>c+total);setRevenue(r=>r+total-activeItem.cost-(bagOption?35:0));setSales(s=>s+total);setStock(s=>({...s,[activeItem.id]:Math.max(0,s[activeItem.id]-1)}));setCustomers(prev=>prev.filter(c=>c.id!==activeCustomer.id));setScanned(v=>v.filter(id=>id!==activeCustomer.id));setCounterAccess(false);setLastDialogue(activeCustomer.difficult?"흥, 다음엔 더 잘해요.":"감사합니다!");setNotice("결제 완료 · 거스름돈 "+money(change)+(bagOption?" · 봉투 포함":" · 봉투 없음"));setCashGiven("5000");};
+  const payCustomer=()=>{if(!activeCustomer||!isScanned)return;const total=activeItem.price+(bagOption?100:0);const given=Number(cashGiven)||0;if(given<total){setNotice("받은 현금이 부족합니다.");return;}const change=given-total;setCash(c=>c+total);setRevenue(r=>r+total-activeItem.cost-(bagOption?35:0));setSales(s=>s+total);setStock(s=>({...s,[activeItem.id]:Math.max(0,s[activeItem.id]-1)}));setCombo(v=>v+1);setReputation(v=>Math.min(100,v+(activeCustomer.age<22?2:0)));setCustomers(prev=>prev.filter(c=>c.id!==activeCustomer.id));setScanned(v=>v.filter(id=>id!==activeCustomer.id));setCounterAccess(false);setLastDialogue(activeCustomer.difficult?"흥, 다음엔 더 잘해요.":"감사합니다!");if(activeCustomer.difficult&&Math.random()<0.45){setNotice("진상 손님이 별점 테러를 예고했습니다. 그래도 결제는 완료!");}else if(activeCustomer.age<18){setNotice("빠른 계산 성공! 콤보 x"+(combo+1)+" · 평판 상승");}setNotice("결제 완료 · 거스름돈 "+money(change)+(bagOption?" · 봉투 포함":" · 봉투 없음"));setCashGiven("5000");};
 
   const addToCart=(item)=>{setNotice(item.name+" 상품을 집어 들었습니다. 계산대에서 바코드를 찍으세요.");};
   const startOpen=()=>{setOpen(true);setMode("store");setNotice("영업을 시작했습니다. 손님이 들어오고 있습니다.");};
@@ -357,7 +360,7 @@ export default function App(){
       <div className="view-top"><span className="location-tag">● MINI MART · 매장</span><span className="time-tag">{open?"OPEN":"CLOSED"} · DAY {day}</span></div><div className="crosshair">＋</div>
       <div className="world-bottom"><div className="world-hint">{heldItem?<><b>{heldItem.name}</b> 들고 있음 · 진열대 앞에서 상호작용</>:"왼쪽 조이스틱 이동 · 오른쪽 드래그 시점 회전"}</div><button className="world-action" onClick={()=>sceneApi?.interact()}>{heldItem?"진열하기":activeCustomer?"바코드 찍기":"상호작용"}</button></div>
       {heldItem&&<div className="held-chip"><span style={{background:heldItem.color}}/>{heldItem.name} 들고 있음</div>}
-      <div className="hud-customers">방문 손님 {customers.length}명 · 계산 대기 {customers.filter(c=>c.step==="checkout").length}명</div>
+      <div className="hud-customers">손님 {customers.length}명 · 대기 {customers.filter(c=>c.step==="checkout").length}명 · 평판 {reputation} · 콤보 x{combo}</div>
       {talkingCustomer&&<div className="customer-bubble"><b>{talkingCustomer.name}{talkingCustomer.difficult?" · 진상 손님":""}</b><span>{talkingCustomer.dialogue}</span><small>{talkingItem?.name} · {talkingItem?money(talkingItem.price):""}</small></div>}
       {activeCustomer&&counterAccess&&<div className="checkout-desk"><div className="checkout-desk-title">계산대 · 바코드 리더기</div>{!isScanned?<><p>{activeCustomer.name}: "이거 계산해주세요."</p><button className="primary" onClick={scanAtRegister}>▤ 바코드 찍기</button></>:<><p>{activeItem?.name} · {money(activeItem?.price||0)} {bagOption?"· 봉투 100원":""}</p><label className="bag-option"><input type="checkbox" checked={bagOption} onChange={e=>setBagOption(e.target.checked)}/> 봉투 구매 (100원)</label><label className="cash-input-label">받은 현금<input inputMode="numeric" type="number" value={cashGiven} onChange={e=>setCashGiven(e.target.value)}/></label><div className="change-line">거스름돈 <b>{money(Math.max(0,(Number(cashGiven)||0)-(activeItem?.price||0)-(bagOption?100:0)))}</b></div><button className="primary" onClick={payCustomer}>현금 받고 결제 완료</button></>}</div>}
       {!open&&<div className="closed-overlay"><div className="closed-card"><span className="eyebrow">MINI MART · DAY {day}</span><h1>매장을 준비하세요.</h1><p>포스기에서 상품을 발주하고 창고에서 꺼내 직접 진열하세요.</p><button className="primary large" onClick={()=>setPosOpen(true)}>포스기 열기 <span>→</span></button><button className="secondary start-open" onClick={startOpen}>영업 시작</button></div></div>}
