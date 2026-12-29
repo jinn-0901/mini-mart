@@ -141,6 +141,11 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     register.position.set(3.65,1.27,3.15); scene.add(register);
     const screen=new THREE.Mesh(new THREE.BoxGeometry(0.38,0.22,0.025),new THREE.MeshBasicMaterial({color:"#6ad5a1"}));
     screen.position.set(3.65,1.28,2.95); scene.add(screen);
+    const monitorStand=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.16,0.09),new THREE.MeshStandardMaterial({color:"#242b29",metalness:0.35}));monitorStand.position.set(3.65,1.12,2.96);scene.add(monitorStand);
+    const scanner=new THREE.Mesh(new THREE.BoxGeometry(0.32,0.07,0.24),new THREE.MeshStandardMaterial({color:"#171d1c",roughness:0.35}));scanner.position.set(4.08,1.16,3.28);scene.add(scanner);
+    const scanGlass=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.008,0.14),new THREE.MeshBasicMaterial({color:"#e85e55",emissive:"#e85e55"}));scanGlass.position.set(4.08,1.2,3.28);scene.add(scanGlass);
+    const cardTerminal=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.12,0.2),new THREE.MeshStandardMaterial({color:"#303b3a",metalness:0.3}));cardTerminal.position.set(4.65,1.17,3.05);scene.add(cardTerminal);
+    const terminalScreen=new THREE.Mesh(new THREE.BoxGeometry(0.17,0.012,0.1),new THREE.MeshBasicMaterial({color:"#6aa7a0"}));terminalScreen.position.set(4.65,1.235,3.05);scene.add(terminalScreen);
 
     // Decorative wall panels, ceiling lights and entrance mat
     for(let i=0;i<4;i++) {
@@ -162,7 +167,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     let placedCount=64;
     const placeProduct=(item)=>{const col=placedCount%8;const row=Math.floor(placedCount/8)%2;const level=Math.floor(placedCount/16)%4;const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,(row===0?-2.5:0.4)+0.39,placedCount);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});scene.add(group);group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;productMeshes.push(o);}});placedCount++;};
     const shelfTargets=[];
-    for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({visible:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
+    for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
     shelves.forEach(g=>g.traverse(o=>{if(o.isMesh){o.userData.productGroup=g;productMeshes.push(o);}}));
     const onKeyDown=e=>{keys[e.code]=true;if(["Space","ArrowUp","ArrowDown"].includes(e.code))e.preventDefault();if(e.code==="KeyE")interact();};
     const onKeyUp=e=>{keys[e.code]=false;};
