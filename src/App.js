@@ -159,7 +159,7 @@ function StoreScene({ onSelect, onNearCounter, onStockShelf, stock, customers, o
     let touchMoveX=0,touchMoveY=0;
     const coarsePointer=window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints>0;
     const productMeshes=[];
-    let placedCount=0;
+    let placedCount=64;
     const placeProduct=(item)=>{const col=placedCount%8;const row=Math.floor(placedCount/8)%2;const level=Math.floor(placedCount/16)%4;const group=makeProduct(item,-3.12+col*0.58,0.64+level*0.58,(row===0?-2.5:0.4)+0.39,placedCount);group.userData.itemId=item.id;group.traverse(o=>{if(o.isMesh)o.userData.itemId=item.id;});scene.add(group);group.traverse(o=>{if(o.isMesh){o.userData.itemId=item.id;productMeshes.push(o);}});placedCount++;};
     const shelfTargets=[];
     for(let row=0;row<2;row++){const target=new THREE.Mesh(new THREE.BoxGeometry(4.7,2.15,0.75),new THREE.MeshBasicMaterial({visible:false}));target.position.set(-1.1,1.18,row===0?-2.5:0.4);target.userData.isShelf=true;scene.add(target);shelfTargets.push(target);}
