@@ -262,17 +262,19 @@ export default function App(){
   useEffect(()=>{
     const ready=customers.filter(c=>c.step==="checkout");
     if(!ready.length)return;
+    const purchased=ready.filter(c=>(stock[c.itemId]||0)>0);
+    const unavailable=ready.filter(c=>(stock[c.itemId]||0)<=0);
     setCustomers(prev=>prev.map(c=>c.step==="checkout"?{...c,step:"waiting"}:c));
-    ready.forEach(customer=>{
-      const item=ITEMS.find(i=>i.id===customer.itemId);
-      if(!item)return;
+    if(unavailable.length)setNotice("일부 손님은 재고가 없어 구매하지 못했습니다.");
+    if(purchased.length){
       setStock(prev=>{
-        if((prev[item.id]||0)<=0){setNotice(item.name+" 재고가 없어 손님이 구매하지 못했습니다.");return prev;}
-        return {...prev,[item.id]:prev[item.id]-1};
+        const next={...prev};
+        purchased.forEach(c=>{next[c.itemId]=Math.max(0,(next[c.itemId]||0)-1);});
+        return next;
       });
-      setQueue(prev=>[...prev,{...item,customer:customer.name}]);
-    });
-  },[customers]);
+      setQueue(prev=>[...prev,...purchased.map(c=>({...ITEMS.find(i=>i.id===c.itemId),customer:c.name}))]);
+    }
+  },[customers,stock]);
 
   const addToCart=(item)=>{
     if(stock[item.id]<=0){setNotice(item.name+" 재고가 없습니다.");return;}
@@ -291,7 +293,7 @@ export default function App(){
     if(!queue.length){setNotice("계산할 상품이 없습니다.");return;}
     const item=queue[0];
     setCash(c=>c+item.price);setRevenue(r=>r+item.price-item.cost);setSales(s=>s+item.price);
-    setQueue(q=>q.slice(1));setCustomers(c=>c.slice(1));
+    setQueue(q=>q.slice(1));setCustomers(c=>c.filter(person=>person.name!==item.customer));
     setNotice(item.name+" 결제 완료 · "+money(item.price));
   };
   const placeOrder=()=>{
